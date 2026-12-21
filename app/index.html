@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -68,16 +68,35 @@
   <button type="button" id="scanClose">Закрыть</button>
 </dialog>
 
+<dialog class="scan book" id="book" aria-labelledby="bookTitle">
+  <div class="book-head"><h2 id="bookTitle">Сканер учебника</h2><button type="button" id="bookClose" aria-label="Закрыть">✕</button></div>
+  <p>Сфотографируйте страницу с формулами или задачей: ровно, при хорошем свете, страница целиком в кадре. Текст распознаётся прямо в телефоне, фото никуда не отправляется.</p>
+  <div class="book-pick">
+    <button type="button" class="book-cam" id="bookCam">Сфотографировать страницу</button>
+    <button type="button" id="bookPick">Выбрать фото</button>
+    <input type="file" accept="image/*" capture="environment" id="bookCamIn" hidden>
+    <input type="file" accept="image/*" id="bookFileIn" hidden>
+  </div>
+  <div class="book-run" id="bookRun" hidden>
+    <img id="bookImg" alt="Снимок страницы">
+    <div class="book-bar" aria-hidden="true"><i id="bookBar"></i></div>
+    <p id="bookMsg" role="status"></p>
+  </div>
+  <div id="bookHits"></div>
+  <details class="book-text" id="bookText" hidden><summary>Что прочитал распознаватель</summary><pre></pre></details>
+</dialog>
+
 <footer class="foot">Модели построены движком Sculta из формул: размеры точные, в AR тела показываются в натуральную величину.</footer>
 
-<script src="content.js?v=3"></script>
-<script src="models.js?v=3"></script>
-<script src="assets.js?v=3"></script>
-<script src="formula-core.js?v=3"></script>
-<script src="formula-cards.js?v=3"></script>
-<script src="formula-ui.js?v=3"></script>
+<script src="content.js?v=4"></script>
+<script src="models.js?v=4"></script>
+<script src="assets.js?v=4"></script>
+<script src="formula-core.js?v=4"></script>
+<script src="formula-cards.js?v=4"></script>
+<script src="formula-ui.js?v=4"></script>
+<script src="textbook.js?v=4"></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

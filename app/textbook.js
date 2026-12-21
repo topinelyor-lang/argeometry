@@ -1,0 +1,349 @@
+// Сканер учебника: фото страницы → Tesseract прямо в браузере (без сервера) → какие тела и формулы на странице.
+// Формулы распознаются с искажениями (x² → «x?», π → «п»), поэтому мы не читаем их буквально, а узнаём:
+// ищем названия тел и известные формулы по шаблонам, а в условиях задач — числа рядом со словами «радиус», «высота»…
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fmt = (v, d = 2) => window.FORMULA_CORE.fmt(v, d);
+const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+
+// ---------- что ищем ----------
+// Слово с русскими окончаниями: границы задаём сами, \b в JS не понимает кириллицу.
+const W = src => new RegExp(`(?<![а-я])(?:${src})(?![а-я])`, 'g');
+const END = '[а-я]{0,4}';
+// Порядок важен: составные названия («усечённый конус») ищутся раньше простых и вырезаются из текста.
+const BODIES = [
+  { key: 'frustum', name: 'Усечённый конус', words: W(`усеч[её]нн?${END}\\s+конус${END}`), card: 'frustum' },
+  { key: 'box', name: 'Прямоугольный параллелепипед', words: W(`прямоугольн${END}\\s+параллелепипед${END}`), card: 'box' },
+  { key: 'prism4', name: 'Правильная четырёхугольная призма', words: W(`четыр[её]хугольн${END}\\s+призм${END}`), card: 'box', main: 'prism' },
+  { key: 'prism3', name: 'Правильная треугольная призма', words: W(`треугольн${END}\\s+призм${END}`), card: 'prism3', main: 'prism' },
+  { key: 'pyr3', name: 'Треугольная пирамида', words: W(`треугольн${END}\\s+пирамид${END}`), card: 'pyr3', main: 'tetra' },
+  { key: 'slant', name: 'Параллелепипед', words: W(`параллелепипед${END}`), card: 'slant' },
+  { key: 'prism', name: 'Призма', words: W(`призм${END}`), card: 'prism3', main: 'prism' },
+  { key: 'pyramid', name: 'Пирамида', words: W(`пирамид${END}`), card: 'pyr4', main: 'pyramid' },
+  { key: 'tetra', name: 'Тетраэдр', words: W(`тетраэдр${END}`), main: 'tetra' },
+  { key: 'octa', name: 'Октаэдр', words: W(`октаэдр${END}`), card: 'octa', main: 'octa' },
+  { key: 'dodeca', name: 'Додекаэдр', words: W(`додекаэдр${END}`), main: 'dodeca' },
+  { key: 'icosa', name: 'Икосаэдр', words: W(`икосаэдр${END}`), main: 'icosa' },
+  { key: 'cube', name: 'Куб', words: W('куб(?:а|у|ом|е|ы|ов|ам|ами|ах)?'), card: 'cube', main: 'cube' },
+  { key: 'cylinder', name: 'Цилиндр', words: W(`цилиндр${END}`), card: 'cyl', main: 'cylinder' },
+  { key: 'cone', name: 'Конус', words: W(`конус${END}`), card: 'cone', main: 'cone' },
+  { key: 'sphere', name: 'Шар', words: W('шар(?:а|у|ом|е|ы|ов|ам|ами|ах)?|сфер[аыуеойм]{0,3}'), card: 'sphere', main: 'sphere' },
+  { key: 'torus', name: 'Тор', words: W('тор(?:а|у|ом|е|ы)?'), card: 'torus' },
+  { key: 'ellipsoid', name: 'Эллипсоид', words: W(`эллипсоид${END}`), card: 'ellipsoid' },
+  { key: 'parab', name: 'Параболоид', words: W(`параболоид${END}`), card: 'parab' },
+  { key: 'hyper', name: 'Гиперболоид', words: W(`гиперболоид${END}`), card: 'hyper' },
+];
+const byKey = Object.fromEntries(BODIES.map(b => [b.key, b]));
+// Семейства: в одной задаче «треугольной призмы … высота призмы» — это одна призма, а не две находки.
+const FAMILY = { prism3: 'prism', prism4: 'prism', pyr3: 'pyramid', tetra: 'pyramid', box: 'par', slant: 'par', frustum: 'cone' };
+const fam = k => FAMILY[k] || k;
+
+// Формулы ищем в «сплющенном» тексте: латиница, без пробелов и точек умножения, x? и x* → x².
+// strong: формула сама по себе указывает на тело; иначе только подтверждает уже найденное слово.
+const PI = '[пnлтmπ7]', ROOT = '[v\\\\/√y]', SIX = '[6бв]', BIGR = '[rkbв]';
+const FORMULAS = [
+  ['cube', 'V = a³', 'v=a[3³]', 1], ['cube', 'S = 6a²', `s=${SIX}a²`, 1], ['cube', 'd = a√3', `[da]=a${ROOT}3`, 1],
+  ['box', 'V = abc', 'v=ab[ce]', 1], ['box', 'S = 2(ab + bc + ac)', '2ab\\+\\S{0,3}c\\+2bc|2\\(ab\\+bc\\+ac\\)', 1], ['box', 'd = √(a² + b² + c²)', 'a²\\+b²\\+c²', 1],
+  ['cylinder', 'V = πr²h', `v=${PI}r²?h`, 1], ['cylinder', 'S = 2πr(r + h)', `2${PI}r\\(r\\+h\\)`, 1], ['cylinder', 'Sбок = 2πrh', `2${PI}rh`, 1],
+  ['cone', 'V = ⅓πr²h', `v=(?:1/?)?3${PI}r²h|${PI}r²h/3`, 1], ['cone', 'Sбок = πrl', `s\\S{0,4}=${PI}r[l1i]`, 1],
+  ['sphere', 'V = 4/3·πR³', `v=4/?3${PI}r[3³]`, 1], ['sphere', 'S = 4πR²', `s=4${PI}${BIGR}²?(?![a-z(])`, 1], ['sphere', 'x² + y² + z² = R²', 'x²\\+y²\\+z²[=≤<]', 1],
+  ['frustum', 'V = ⅓πh(R² + Rr + r²)', 'r²?\\+rr\\+r', 1], ['torus', 'V = 2π²Rr²', `2${PI}²rr²`, 1], ['ellipsoid', 'x²/a² + y²/b² + z²/c² = 1', 'x²/a²\\+y²/b²', 1],
+  ['pyramid', 'V = ⅓·Sосн·h', 'v=(?:1/?)?3s\\S{0,5}h', 0], ['prism', 'V = Sосн·h', 'v=s\\S{0,5}h', 0], ['slant', 'V = Sосн·h', 'v=s\\S{0,5}h', 0],
+  ['pyramid', 'S = Sосн + Sбок', 's=s\\S{0,5}\\+[s5]', 0], ['prism', 'S = 2Sосн + Sбок', 's=2s\\S{0,5}\\+[s5]', 0], ['slant', 'S = 2Sосн + Sбок', 's=2s\\S{0,5}\\+[s5]', 0],
+].map(([key, pretty, re, strong]) => ({ key, pretty, re: new RegExp(re), strong: !!strong }));
+
+const LAT = { а: 'a', е: 'e', о: 'o', р: 'p', с: 'c', у: 'y', х: 'x', к: 'k', м: 'm', н: 'h', т: 't', ё: 'e', г: 'r' };
+const CYR = { a: 'а', c: 'с', e: 'е', o: 'о', p: 'р', x: 'х', y: 'у', k: 'к', m: 'м' };
+const flat = t => t.toLowerCase().replace(/⅓/g, '1/3').replace(/[а-яё]/g, ch => LAT[ch] ?? ch).replace(/[$§]/g, 's')
+  .replace(/([a-z)])[?*’'](?![a-z0-9])/g, '$1²').replace(/[\s·•×.,:;'"`«»\-–—]/g, '');
+// Для поиска слов: латинские «двойники» внутри русских слов → кириллица, перенос слова через строку склеиваем.
+const words = t => t.toLowerCase().replace(/ё/g, 'е').replace(/([а-я])[-­]\s*\n\s*([а-я])/g, '$1$2')
+  .replace(/[a-z]+/g, w => /[а-я]/.test(t) ? w.replace(/[acepoxykm]/g, ch => CYR[ch]) : w);
+
+// Уверенность Tesseract (0–100) для чисел в тексте: мусор с края листа читается как «1» с низкой уверенностью.
+function confidence(text, list) {
+  const spans = [];
+  let at = 0;
+  for (const w of list || []) {
+    if (!/\d/.test(w.text)) continue;
+    const t = w.text.toLowerCase(), i = text.indexOf(t, at);
+    if (i < 0 || i - at > 400) continue;
+    spans.push([i, i + t.length, w.confidence]);
+    at = i + t.length;
+  }
+  return pos => spans.find(([s, e]) => pos >= s && pos < e)?.[2] ?? 60;
+}
+
+// ---------- числа из условий задач ----------
+// После единицы может сразу идти «и»: Tesseract склеивает «3 см и 7 см» в «3 сми 7 см».
+const N = '(?<![a-zа-я\\\\/√^])(\\d+(?:[.,]\\d+)?)\\s*(?:(мм|см|дм|м)(?![а-зй-я]))?(?!\\s*раз)';
+const SEP = '\\s*(?:,|и|;)\\s*(?:и\\s*)?';
+const GAPN = '[^\\d=.;:]{0,45}?';   // между словом и числом нет «=» и конца фразы: «ребро куба. d = a√3» — не ребро 3
+const UNIT = { мм: 0.1, см: 1, дм: 10, м: 100 };
+const num = (v, u) => +v.replace(',', '.') * (UNIT[u] ?? 1);
+const Q = [
+  ['abc', `(?:измерени|р[её]бр)${END}${GAPN}${N}${SEP}${N}${SEP}${N}`],
+  ['RR', `радиус[ыа]?\\s+оснований${GAPN}${N}${SEP}${N}`],
+  ['side', `сторон${END}\\s+основани${END}${GAPN}${N}`],
+  ['D', `(?<![а-я])диаметр${END}${GAPN}${N}`],
+  ['r', `(?<![а-я])радиус${END}${GAPN}${N}`],
+  ['h', `(?<![а-я])высот${END}${GAPN}${N}`],
+  ['l', `образующ${END}${GAPN}${N}`],
+  ['edge', `(?<![а-я])р[её]бр${END}${GAPN}${N}`],
+].map(([k, re]) => [k, new RegExp(re, 'd')]);
+function quants(t, confAt) {
+  const q = { c: {} };
+  for (const [k, re] of Q) {
+    const m = re.exec(t);
+    if (!m) continue;
+    q.c[k] = Math.min(...[1, 3, 5].filter(i => m[i] != null).map(i => confAt(m.indices[i][0])));
+    if (k === 'abc') q.abc = [num(m[1], m[2]), num(m[3], m[4]), num(m[5], m[6])];
+    else if (k === 'RR') q.RR = [num(m[1], m[2]), num(m[3], m[4])].sort((a, b) => b - a);
+    else q[k] = num(m[1], m[2]);
+  }
+  return q;
+}
+
+// Числа задачи → параметры карточки конструктора. null, если чисел для этого тела не хватает.
+function params(key, q) {
+  const rk = q.r != null ? 'r' : 'D', r = q.r ?? (q.D != null ? q.D / 2 : null);
+  const hk = q.h != null ? 'h' : 'l', h = q.h ?? (q.l != null && r != null && q.l > r ? Math.sqrt(q.l ** 2 - r ** 2) : null);
+  const ak = q.side != null ? 'side' : 'edge', a = q[ak];
+  const P = (o, ks, note = '') => Object.values(o).every(v => v > 0 && Number.isFinite(v)) ? { p: o, note, conf: Math.min(100, ...ks.map(k => q.c[k] ?? 60)) } : null;
+  switch (key) {
+    case 'cylinder': return r != null && h != null ? P({ r, h }, [rk, hk]) : null;
+    case 'cone': return r != null && h != null ? P({ r, h }, [rk, hk], q.h == null ? 'высота найдена по образующей: h = √(l² − r²)' : '') : null;
+    case 'sphere': return r != null ? P({ R: r }, [rk]) : null;
+    case 'frustum': return q.RR && q.h != null ? P({ R: q.RR[0], r: q.RR[1], h: q.h }, ['RR', 'h']) : null;
+    case 'cube': { const ek = q.edge != null ? 'edge' : 'side', e = q[ek]; return e != null ? P({ a: e / 2 }, [ek], `ребро ${fmt(e)} см, в формуле a — половина ребра`) : null; }
+    case 'box': return q.abc ? P({ a: q.abc[0], b: q.abc[1], c: q.abc[2] }, ['abc']) : null;
+    case 'prism4': return a != null && h != null ? P({ a, b: a, c: h }, [ak, hk]) : null;
+    case 'prism3': case 'prism': return a != null && h != null ? P({ a, h }, [ak, hk]) : null;
+    case 'pyr3': case 'pyramid': return q.side != null && q.h != null ? P({ a: q.side, h: q.h }, ['side', 'h']) : null;
+    default: return null;
+  }
+}
+const paramText = p => Object.entries(p).map(([k, v]) => `${k} = ${fmt(v)} см`).join(', ');
+// Чем точнее название, тем вероятнее, что оно прочитано верно: «уссчённого конуса» — это всё равно усечённый конус.
+const SPEC = { frustum: 2, prism3: 2, prism4: 2, pyr3: 2, box: 2 };
+
+// ---------- разбор текста ----------
+// Текст делим на задачи по номерам в начале строки («512. Радиус…»). Тело задачи — первое названное в ней.
+// passes: [{ text, words }] — результаты проходов Tesseract; одна и та же задача из разных проходов сводится в одну находку.
+function analyze(passes) {
+  const hits = new Map(), tasks = new Map();
+  const add = (key, id, extra) => {
+    const b = byKey[key];
+    const h = hits.get(id) || { key, name: b.name, ev: new Set(), pos: 2, fpos: 2, p: null, note: '', task: '' };
+    if (extra.ev) h.ev.add(extra.ev);
+    if (extra.pos != null) h.pos = Math.min(h.pos, extra.pos);
+    if (extra.fpos != null) h.fpos = Math.min(h.fpos, extra.fpos);
+    for (const k of ['p', 'note', 'task']) if (extra[k] && !h[k]) h[k] = extra[k];
+    hits.set(id, h);
+  };
+  for (const pass of passes) {
+    const text = words(pass.text), len = Math.max(1, text.length), confAt = confidence(text, pass.words);
+    const chunks = [];
+    // Перед номером бывает мусор с края листа: «1 517. Ребро куба…».
+    const re = /(^|\n)\s*(?:\S{1,2}\s+(?=\d{1,4}\s*[.)]\s))?(\d{1,4})\s*[.)]\s+(?=[а-яa-z(])/g;
+    let m, last = 0, lastNo = '';
+    while ((m = re.exec(text))) { chunks.push([last, m.index, lastNo]); last = m.index; lastNo = m[2]; }
+    chunks.push([last, text.length, lastNo]);
+    for (const [s, e, no] of chunks) {
+      let chunk = text.slice(s, e);
+      const found = [];
+      for (const b of BODIES) {
+        chunk = chunk.replace(b.words, (w, i) => { found.push({ b, i, w }); return ' '.repeat(w.length); });
+      }
+      if (!found.length) continue;
+      found.sort((x, y) => x.i - y.i);
+      const q = quants(text.slice(s, e), i => confAt(s + i));
+      const first = found[0], seen = new Set();
+      for (const f of found) {
+        // В одной задаче «треугольной призмы … высота призмы» — одна призма, а не две.
+        if (no) { if (seen.has(fam(f.b.key))) continue; seen.add(fam(f.b.key)); }
+        const pos = (s + f.i) / len, ev = `слово «${f.w.trim().replace(/\s+/g, ' ')}»`;
+        if (f === first && no) {
+          const id = `${no}|${fam(f.b.key)}`;
+          if (!tasks.has(id)) tasks.set(id, []);
+          tasks.get(id).push({ key: f.b.key, pr: params(f.b.key, q), ev, pos, no });
+        } else if (f === first) {
+          const pr = params(f.b.key, q);
+          add(f.b.key, pr ? `${f.b.key}|${JSON.stringify(pr.p)}` : f.b.key, { ev, pos, p: pr?.p, note: pr?.note });
+        } else add(f.b.key, f.b.key, { ev, pos });
+      }
+    }
+    const fl = flat(pass.text);
+    for (const f of FORMULAS) {
+      const fm = fl.match(f.re);
+      if (!fm) continue;
+      if (f.strong || hits.has(f.key)) add(f.key, f.key, { ev: `формула ${f.pretty}`, fpos: fm.index / Math.max(1, fl.length) });
+    }
+  }
+  // Задача, прочитанная в нескольких проходах: самое точное название тела, затем вариант с числами, затем самые уверенные числа.
+  for (const [id, cands] of tasks) {
+    const best = cands.slice().sort((a, b) => (SPEC[b.key] || 1) - (SPEC[a.key] || 1) || !!b.pr - !!a.pr || (b.pr?.conf ?? 0) - (a.pr?.conf ?? 0))[0];
+    add(best.key, 'task' + id, { p: best.pr?.p, note: best.pr?.note, task: best.no });
+    for (const c of cands) if (c.key === best.key) add(best.key, 'task' + id, { ev: c.ev, pos: c.pos });
+  }
+  // Если тело уже есть как задача, общий вариант без чисел не нужен — разве что он нашёлся по формуле.
+  for (const [id, h] of hits) if (!h.p && !h.task && [...hits.values()].some(x => (x.p || x.task) && x.key === h.key) && ![...h.ev].some(e => e.startsWith('формула'))) hits.delete(id);
+  // Порядок — как на странице: по первому слову, а если тело найдено только по формуле — по месту формулы.
+  return [...hits.values()].sort((a, b) => (a.pos < 2 ? a.pos : a.fpos) - (b.pos < 2 ? b.pos : b.fpos));
+}
+
+// Куда ведёт находка: с числами — в конструктор с этими размерами; без чисел — к готовой модели (сечения, развёртка), если она есть.
+function targets(h) {
+  const b = byKey[h.key];
+  const cardQ = b.card ? 'c=' + b.card + (h.p ? '&' + Object.entries(h.p).map(([k, v]) => `p.${k}=${+v.toFixed(2)}`).join('&') : '') : null;
+  const main = b.main && window.MODELS[b.main] ? '#' + b.main : null;
+  if (h.p && cardQ) return { go: '#formula?' + cardQ, alt: main, altText: 'Готовая модель с сечениями' };
+  if (main) return { go: main, alt: cardQ ? '#formula?' + cardQ : null, altText: 'Построить по формуле' };
+  return { go: '#formula?' + cardQ, alt: null };
+}
+
+// ---------- картинка ----------
+async function bitmap(blob) {
+  try { return await createImageBitmap(blob, { imageOrientation: 'from-image' }); } catch { return createImageBitmap(blob); }
+}
+// Два прохода с разной подготовкой: каждый что-то пропускает, вместе находят больше.
+const PASSES = [{ long: 2000, bin: false }, { long: 1400, bin: true }];
+function prepare(bmp, { long, bin }) {
+  const k = Math.min(4, long / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bmp, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h), p = d.data, n = w * h, y = new Uint8ClampedArray(n);
+  for (let i = 0; i < n; i++) y[i] = 0.3 * p[4 * i] + 0.59 * p[4 * i + 1] + 0.11 * p[4 * i + 2];
+  let out = y;
+  if (bin) {
+    // Порог по среднему в окрестности: тень от руки и неровный свет не превращаются в чёрные пятна.
+    const r = Math.max(8, Math.round(Math.max(w, h) / 50)), S = new Float64Array((w + 1) * (h + 1));
+    for (let j = 0; j < h; j++) for (let i = 0, row = 0; i < w; i++) { row += y[j * w + i]; S[(j + 1) * (w + 1) + i + 1] = S[j * (w + 1) + i + 1] + row; }
+    out = new Uint8ClampedArray(n);
+    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+      const x0 = Math.max(0, i - r), x1 = Math.min(w, i + r + 1), y0 = Math.max(0, j - r), y1 = Math.min(h, j + r + 1);
+      const mean = (S[y1 * (w + 1) + x1] - S[y0 * (w + 1) + x1] - S[y1 * (w + 1) + x0] + S[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
+      out[j * w + i] = y[j * w + i] < mean * 0.86 - 4 ? 0 : 255;
+    }
+  } else {
+    // Растягиваем контраст: серая бумага → белая, серый шрифт → чёрный.
+    const hist = new Uint32Array(256);
+    for (let i = 0; i < n; i++) hist[y[i]]++;
+    let lo = 0, hi = 255, acc = 0;
+    while (lo < 255 && (acc += hist[lo]) < n * 0.01) lo++;
+    acc = 0;
+    while (hi > 0 && (acc += hist[hi]) < n * 0.02) hi--;
+    if (hi - lo > 20) { out = new Uint8ClampedArray(n); for (let i = 0; i < n; i++) out[i] = (y[i] - lo) * 255 / (hi - lo); }
+  }
+  for (let i = 0; i < n; i++) p[4 * i] = p[4 * i + 1] = p[4 * i + 2] = out[i];
+  g.putImageData(d, 0, 0);
+  return c;
+}
+
+// ---------- Tesseract ----------
+const T = { worker: null, loading: null, onProgress: null, seq: 0, img: null };
+function loadScript(src) {
+  return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => fail(new Error('script')); document.head.append(s); });
+}
+function getWorker() {
+  if (T.worker) return Promise.resolve(T.worker);
+  T.loading ||= (async () => {
+    if (!window.Tesseract) await loadScript(TESS);
+    T.worker = await window.Tesseract.createWorker(['rus', 'eng'], 1, { logger: m => T.onProgress?.(m) });
+    return T.worker;
+  })().catch(e => { T.loading = null; throw e; });
+  return T.loading;
+}
+
+// ---------- окно ----------
+function setBar(v) { $('bookBar').style.width = `${Math.round(v * 100)}%`; }
+function say(msg) { $('bookMsg').textContent = msg; }
+
+async function scan(blob) {
+  const seq = ++T.seq, alive = () => seq === T.seq && $('book').open;
+  if (T.img) URL.revokeObjectURL(T.img);
+  T.img = URL.createObjectURL(blob);
+  $('bookImg').src = T.img;
+  $('bookRun').hidden = false;
+  $('bookHits').innerHTML = '';
+  $('bookText').hidden = true;
+  setBar(0.02);
+  const texts = [];
+  try {
+    say('Готовлю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.');
+    let pass = 0;
+    T.onProgress = m => {
+      if (!alive()) return;
+      if (m.status === 'recognizing text') { setBar((pass + m.progress) / PASSES.length); say(pass ? 'Перечитываю страницу ещё раз, чтобы найти больше…' : 'Читаю страницу…'); }
+      else if (/load|initiali/.test(m.status) && !pass) say('Загружаю распознаватель…');
+    };
+    const worker = await getWorker();
+    const bmp = await bitmap(blob);
+    for (; pass < PASSES.length; pass++) {
+      if (!alive()) return;
+      const { data } = await worker.recognize(prepare(bmp, PASSES[pass]));
+      if (!alive()) return;
+      texts.push({ text: data.text, words: data.words });
+      showHits(analyze(texts), pass === PASSES.length - 1);
+      showText(texts);
+    }
+    bmp.close?.();
+    setBar(1);
+  } catch (e) {
+    if (!alive()) return;
+    console.error(e);
+    say(navigator.onLine ? 'Не получилось распознать страницу. Попробуйте ещё раз.' : 'Для первого запуска нужен интернет: распознаватель ещё не скачан.');
+  }
+}
+
+function showHits(hits, done) {
+  const box = $('bookHits');
+  if (!hits.length) {
+    box.innerHTML = '';
+    say(done ? 'Не нашёл знакомых тел и формул. Снимите страницу ровнее и ближе, при хорошем свете, или выберите фигуру в библиотеке.' : 'Читаю страницу…');
+    return;
+  }
+  say(done ? `Нашёл: ${hits.length}. Нажмите на фигуру, чтобы построить её и поставить на стол в AR.` : `Нашёл: ${hits.length}. Перечитываю страницу, чтобы найти больше…`);
+  box.innerHTML = `<ul class="book-hits">${hits.map(h => {
+    const t = targets(h);
+    return `<li><button type="button" class="book-hit" data-go="${esc(t.go)}" data-name="${esc(h.name)}" data-p="${esc(h.p ? paramText(h.p) : '')}">` +
+      `<b>${esc(h.name)}</b>${h.p ? `<span>${esc(paramText(h.p))}${h.task ? ` · задача ${esc(h.task)}` : ''}</span>` : ''}` +
+      `${h.note ? `<span>${esc(h.note)}</span>` : ''}<small>Нашёл: ${esc([...h.ev].slice(0, 3).join(', '))}</small></button>` +
+      (t.alt ? `<button type="button" class="fx-link book-alt" data-go="${esc(t.alt)}" data-name="${esc(h.name)}">${esc(t.altText)}</button>` : '') + '</li>';
+  }).join('')}</ul>`;
+}
+
+function showText(texts) {
+  const d = $('bookText');
+  d.hidden = false;
+  d.querySelector('pre').textContent = texts.map((t, i) => `— проход ${i + 1} —\n${t.text.trim()}`).join('\n\n');
+}
+
+function go(target, name, p) {
+  $('book').close();
+  navigator.vibrate?.(40);
+  if (target.startsWith('#formula')) {
+    window.FORMULA.go(target.split('?')[1] || '', `Найдено в учебнике: «${name}»${p ? `, ${p}` : ''}. Нажмите «Смотреть в AR», чтобы поставить фигуру на стол.`);
+  } else { location.hash = target; window.FORMULA.showViewer(); }
+}
+
+function open() {
+  const d = $('book');
+  if (!d.open) d.showModal();
+  getWorker().catch(() => {});   // начинаем скачивать распознаватель, пока ученик целится камерой
+}
+
+$('bookCam').addEventListener('click', () => $('bookCamIn').click());
+$('bookPick').addEventListener('click', () => $('bookFileIn').click());
+for (const id of ['bookCamIn', 'bookFileIn']) $(id).addEventListener('change', e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) scan(f); });
+$('bookHits').addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go, b.dataset.name, b.dataset.p); });
+$('bookClose').addEventListener('click', () => $('book').close());
+$('book').addEventListener('close', () => { T.seq++; });
+
+window.TEXTBOOK = { open, scan, analyze, flat };
+}

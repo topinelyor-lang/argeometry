@@ -23,7 +23,7 @@ M.formula = { custom: true, thumb: '<svg viewBox="0 0 100 100" aria-hidden="true
 C.groups.push({ title: 'Конструктор', items: ['formula'] });
 C.bodies.formula = {
   name: 'Формула → фигура',
-  lead: 'Выберите формулу или отсканируйте карточку с QR-кодом: фигура построится сразу и встанет на стол в AR.',
+  lead: 'Сфотографируйте страницу учебника, выберите формулу или отсканируйте карточку с QR-кодом: фигура построится сразу и встанет на стол в AR.',
   dims: 'размеры как в формуле, 1 единица = 1 см',
   get formulas() { const c = cardOf(); return c?.exact ? Object.entries(c.exact).map(([k, [f]]) => [k === 'V' ? 'Объём' : 'Площадь', f]) : [['Формула', FC.pretty(F.f || '')]]; },
   facts: [],
@@ -204,6 +204,8 @@ function renderOut(info) {
 function renderForm() {
   const c = cardOf(), t = TYPES[F.type];
   $('fx').innerHTML =
+    `<div class="fx-act fx-top"><button type="button" class="fx-scan" id="fxBook">Сканировать учебник</button>` +
+    `<button type="button" class="fx-btn" id="fxScan">QR-карточка</button></div>` +
     `<div class="fx-lib">${Object.entries(TYPES).map(([k, ty]) => `<div class="fx-g"><h3>${esc(ty.title)} <small>${esc(ty.short)}</small></h3><div class="fx-chips">` +
       CARDS.filter(x => x.type === k).map(x => `<button type="button" data-card="${x.id}" aria-pressed="${x.id === F.card}">${esc(x.name)}</button>`).join('') + '</div></div>').join('')}</div>` +
     `<div class="fx-form">` +
@@ -215,8 +217,7 @@ function renderForm() {
       `<div class="fx-params" id="fxParams"></div>` +
     `</div>` +
     `<div class="fx-out" id="fxOut" aria-live="polite"></div>` +
-    `<div class="fx-act"><button type="button" class="fx-scan" id="fxScan">Сканировать карточку</button>` +
-    `<a class="fx-btn" id="fxCard" href="cards.html" target="_blank" rel="noopener">Карточка этой формулы</a>` +
+    `<div class="fx-act"><a class="fx-btn" id="fxCard" href="cards.html" target="_blank" rel="noopener">Карточка этой формулы</a>` +
     `<a class="fx-btn" href="cards.html" target="_blank" rel="noopener">Все карточки для печати</a></div>`;
   F.shown = [];
 }
@@ -263,6 +264,7 @@ $('fx').addEventListener('click', e => {
   else if (b.dataset.ins != null) insert(b.dataset.ins);
   else if (b.id === 'fxReset') pickCard(F.card);
   else if (b.id === 'fxScan') openScanner();
+  else if (b.id === 'fxBook') window.TEXTBOOK.open();
 });
 $('fx').addEventListener('focusin', e => { if (['fxF', 'fxA', 'fxB'].includes(e.target.id)) F.focus = e.target.id; });
 $('fx').addEventListener('input', e => {
@@ -327,17 +329,24 @@ function stopScanner() {
 function useCode(text) {
   const i = String(text).indexOf('#formula');
   if (i < 0) { $('scanMsg').textContent = 'Это не карточка ARgeometry. Наведите камеру на QR-код с карточки.'; return false; }
-  const hash = text.slice(i), q = hash.split('?')[1] || '';
   stopScanner();
   $('scan').close();
   navigator.vibrate?.(60);
-  fromQuery(q);
-  F.flash = `Карточка распознана: «${title()}». Нажмите «Смотреть в AR», чтобы поставить фигуру на стол.`;
-  if (location.hash.split('?')[0] !== '#formula') { location.hash = hash; return true; }   // переход в раздел — откроет select()
-  renderForm();
-  rebuild(true, true);
+  go(text.slice(i).split('?')[1] || '', () => `Карточка распознана: «${title()}». Нажмите «Смотреть в AR», чтобы поставить фигуру на стол.`);
   return true;
 }
+
+// Открыть формулу с сообщением над результатом (после сканера карточки или учебника).
+function go(q, flash) {
+  fromQuery(q);
+  F.flash = typeof flash === 'function' ? flash() : flash || '';
+  showViewer();
+  if (location.hash.split('?')[0] !== '#formula') { location.hash = '#formula?' + q; return; }   // переход в раздел — откроет select()
+  renderForm();
+  rebuild(true, true);
+}
+// После сканера — сразу к фигуре и кнопке «Смотреть в AR», а не к низу страницы, где была кнопка.
+function showViewer() { setTimeout(() => document.querySelector('.vwrap')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); }
 
 $('scanClose').addEventListener('click', () => $('scan').close());
 $('scan').addEventListener('close', stopScanner);
@@ -383,5 +392,7 @@ window.FORMULA = {
   },
   reframe() { if (F.built) window.ARGEO.showModel(F.url, viewOf(F.built), true); },
   useCode,                                  // то же, что делает сканер с прочитанным QR-кодом
+  go,
+  showViewer,
 };
 }
