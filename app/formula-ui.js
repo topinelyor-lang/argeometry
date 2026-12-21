@@ -23,7 +23,7 @@ M.formula = { custom: true, thumb: '<svg viewBox="0 0 100 100" aria-hidden="true
 C.groups.push({ title: 'Конструктор', items: ['formula'] });
 C.bodies.formula = {
   name: 'Формула → фигура',
-  lead: 'Сфотографируйте страницу учебника, выберите формулу или отсканируйте карточку с QR-кодом: фигура построится сразу и встанет на стол в AR.',
+  lead: 'Наведите камеру на формулу или задачу в учебнике — фигура появится прямо в камере и встанет на стол в AR. Можно выбрать формулу из списка или отсканировать карточку с QR-кодом.',
   dims: 'размеры как в формуле, 1 единица = 1 см',
   get formulas() { const c = cardOf(); return c?.exact ? Object.entries(c.exact).map(([k, [f]]) => [k === 'V' ? 'Объём' : 'Площадь', f]) : [['Формула', FC.pretty(F.f || '')]]; },
   facts: [],
@@ -264,7 +264,7 @@ $('fx').addEventListener('click', e => {
   else if (b.dataset.ins != null) insert(b.dataset.ins);
   else if (b.id === 'fxReset') pickCard(F.card);
   else if (b.id === 'fxScan') openScanner();
-  else if (b.id === 'fxBook') window.TEXTBOOK.open();
+  else if (b.id === 'fxBook') window.LIVE.open();
 });
 $('fx').addEventListener('focusin', e => { if (['fxF', 'fxA', 'fxB'].includes(e.target.id)) F.focus = e.target.id; });
 $('fx').addEventListener('input', e => {
@@ -345,6 +345,24 @@ function go(q, flash) {
   renderForm();
   rebuild(true, true);
 }
+// Фигура по карточке с другими числами — для живого сканера: строится отдельно, конструктор на странице не трогает.
+async function buildCard(id, over, quality) {
+  const c = byId[id];
+  const params = Object.assign(Object.fromEntries(c.params.map(p => [p[0], p[2]])), over);
+  const exact = c.exact ? Object.entries(c.exact).map(([k, [f, fn]]) => [k, f, fn(params)]) : [];
+  const pline = c.params.map(([k, , , , , , unit]) => `${k} = ${fmt(params[k], 2)}${unit ? ' ' + unit : ''}`).join(' · ');
+  const lines = info => {
+    const out = [[FC.pretty(cardF(c)), 'formula'], [pline, 'muted']];
+    for (const [k, f, v] of exact) out.push([`${f} ≈ ${fmt(v)} ${k === 'V' ? 'см³' : 'см²'}`, k === 'V' ? 'key' : 'text']);
+    if (!exact.length && info.vol != null) out.push([`V ≈ ${fmt(info.vol)} см³`, 'key']);
+    out.push([info.scale < 1 ? `Модель уменьшена в ${fmt(1 / info.scale)} раза, чтобы поместиться на столе` : 'Масштаб 1 : 1 — единица формулы = 1 см', 'muted']);
+    return out;
+  };
+  const L = c.L ? FC.evalConst(c.L, params) : 15;
+  const res = await FC.build({ type: c.type, f: cardF(c), a: c.a || '0', b: c.b || '1', L, params, title: c.name, lines }, quality);
+  return { ...res, exact, name: c.name };
+}
+
 // После сканера — сразу к фигуре и кнопке «Смотреть в AR», а не к низу страницы, где была кнопка.
 function showViewer() { setTimeout(() => document.querySelector('.vwrap')?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60); }
 
@@ -393,6 +411,7 @@ window.FORMULA = {
   reframe() { if (F.built) window.ARGEO.showModel(F.url, viewOf(F.built), true); },
   useCode,                                  // то же, что делает сканер с прочитанным QR-кодом
   go,
+  buildCard,
   showViewer,
 };
 }

@@ -43,7 +43,7 @@ const fam = k => FAMILY[k] || k;
 // strong: формула сама по себе указывает на тело; иначе только подтверждает уже найденное слово.
 const PI = '[пnлтmπ7]', ROOT = '[v\\\\/√y]', SIX = '[6бв]', BIGR = '[rkbв]';
 const FORMULAS = [
-  ['cube', 'V = a³', 'v=a[3³]', 1], ['cube', 'S = 6a²', `s=${SIX}a²`, 1], ['cube', 'd = a√3', `[da]=a${ROOT}3`, 1],
+  ['cube', 'V = a³', `v=a[3³](?!${ROOT}\\d)`, 1], ['cube', 'S = 6a²', `s=${SIX}a²`, 1], ['cube', 'd = a√3', `[da]=a${ROOT}3`, 1],
   ['box', 'V = abc', 'v=ab[ce]', 1], ['box', 'S = 2(ab + bc + ac)', '2ab\\+\\S{0,3}c\\+2bc|2\\(ab\\+bc\\+ac\\)', 1], ['box', 'd = √(a² + b² + c²)', 'a²\\+b²\\+c²', 1],
   ['cylinder', 'V = πr²h', `v=${PI}r²?h`, 1], ['cylinder', 'S = 2πr(r + h)', `2${PI}r\\(r\\+h\\)`, 1], ['cylinder', 'Sбок = 2πrh', `2${PI}rh`, 1],
   ['cone', 'V = ⅓πr²h', `v=(?:1/?)?3${PI}r²h|${PI}r²h/3`, 1], ['cone', 'Sбок = πrl', `s\\S{0,4}=${PI}r[l1i]`, 1],
@@ -77,7 +77,7 @@ function confidence(text, list) {
 
 // ---------- числа из условий задач ----------
 // После единицы может сразу идти «и»: Tesseract склеивает «3 см и 7 см» в «3 сми 7 см».
-const N = '(?<![a-zа-я\\\\/√^])(\\d+(?:[.,]\\d+)?)\\s*(?:(мм|см|дм|м)(?![а-зй-я]))?(?!\\s*раз)';
+const N = '(?<![a-zа-зй-я\\\\/√^])(\\d+(?:[.,]\\d+)?)\\s*(?:(мм|см|дм|м)(?![а-зй-я]))?(?!\\s*раз)';
 const SEP = '\\s*(?:,|и|;)\\s*(?:и\\s*)?';
 const GAPN = '[^\\d=.;:]{0,45}?';   // между словом и числом нет «=» и конца фразы: «ребро куба. d = a√3» — не ребро 3
 const UNIT = { мм: 0.1, см: 1, дм: 10, м: 100 };
@@ -94,6 +94,8 @@ const Q = [
 ].map(([k, re]) => [k, new RegExp(re, 'd')]);
 function quants(t, confAt) {
   const q = { c: {} };
+  // Цифра, прочитанная как буква, прямо перед единицей: «3 смибсм» — это «3 см и 6 см». Длина текста не меняется.
+  t = t.replace(/(?<=[\d\s,]|и)[бз](?=\s*(?:мм|см|дм)(?![а-зй-я]))/g, ch => (ch === 'б' ? '6' : '3'));
   for (const [k, re] of Q) {
     const m = re.exec(t);
     if (!m) continue;
@@ -142,16 +144,20 @@ function analyze(passes) {
     for (const k of ['p', 'note', 'task']) if (extra[k] && !h[k]) h[k] = extra[k];
     hits.set(id, h);
   };
-  for (const pass of passes) {
+  for (const [pi, pass] of passes.entries()) {
     const text = words(pass.text), len = Math.max(1, text.length), confAt = confidence(text, pass.words);
     const chunks = [];
-    // Перед номером бывает мусор с края листа: «1 517. Ребро куба…».
-    const re = /(^|\n)\s*(?:\S{1,2}\s+(?=\d{1,4}\s*[.)]\s))?(\d{1,4})\s*[.)]\s+(?=[а-яa-z(])/g;
+    // Номер задачи: «512.», «Задача 12.», «№ 7.». Перед ним бывает мусор с края листа: «1 517. Ребро куба…».
+    // «Ответ:» и заголовок «Формула 3.» задачу заканчивают: следующая формула — уже не её условие.
+    const re = /(^|\n)\s*(?:(?:формула\s*\d{1,4}\s*[.)]|ответ\s*[:.])|(?:\S{1,2}\s+(?=(?:задача\s*|№\s*)?\d{1,4}\s*[.)]\s))?(?:задача\s*|№\s*)?(\d{1,4})\s*[.)]\s+(?=[а-яa-z(]))/g;
     let m, last = 0, lastNo = '';
-    while ((m = re.exec(text))) { chunks.push([last, m.index, lastNo]); last = m.index; lastNo = m[2]; }
+    while ((m = re.exec(text))) { chunks.push([last, m.index, lastNo]); last = m.index; lastNo = m[2] || ''; }
     chunks.push([last, text.length, lastNo]);
-    for (const [s, e, no] of chunks) {
+    // «§ 23. Объёмы тел» — номер параграфа, а не задачи: в задаче что-то просят найти или даны числа с единицами.
+    const ASK = /найд|вычисл|определ|докаж|чему\s+равн|сколько|постро|\d\s*(?:мм|см|дм|м)(?![а-зй-я])/;
+    for (const [s, e, n] of chunks) {
       let chunk = text.slice(s, e);
+      const no = n && ASK.test(chunk) ? n : '';
       const found = [];
       for (const b of BODIES) {
         chunk = chunk.replace(b.words, (w, i) => { found.push({ b, i, w }); return ' '.repeat(w.length); });
@@ -167,7 +173,7 @@ function analyze(passes) {
         if (f === first && no) {
           const id = `${no}|${fam(f.b.key)}`;
           if (!tasks.has(id)) tasks.set(id, []);
-          tasks.get(id).push({ key: f.b.key, pr: params(f.b.key, q), ev, pos, no });
+          tasks.get(id).push({ key: f.b.key, pr: params(f.b.key, q), ev, pos, no, pi });
         } else if (f === first) {
           const pr = params(f.b.key, q);
           add(f.b.key, pr ? `${f.b.key}|${JSON.stringify(pr.p)}` : f.b.key, { ev, pos, p: pr?.p, note: pr?.note });
@@ -181,14 +187,38 @@ function analyze(passes) {
       if (f.strong || hits.has(f.key)) add(f.key, f.key, { ev: `формула ${f.pretty}`, fpos: fm.index / Math.max(1, fl.length) });
     }
   }
+  // Один проход прочёл «Задача 11.», другой — «Задача 1.»: то же тело на том же месте страницы и ни разу в одном проходе — одна задача.
+  // Оставляем номер, который видели чаще, при равенстве — длинный: цифру OCR чаще теряет, чем добавляет.
+  const avg = c => c.reduce((s, x) => s + x.pos, 0) / c.length;
+  for (const [id, cands] of [...tasks]) {
+    if (!tasks.has(id)) continue;
+    for (const [id2, c2] of [...tasks]) {
+      if (id2 === id || !tasks.has(id2) || fam(cands[0].key) !== fam(c2[0].key) || Math.abs(avg(cands) - avg(c2)) > 0.03) continue;
+      if (cands.some(x => c2.some(y => y.pi === x.pi))) continue;
+      const [keep, drop] = c2.length > cands.length || (c2.length === cands.length && c2[0].no.length > cands[0].no.length) ? [id2, id] : [id, id2];
+      tasks.get(keep).push(...tasks.get(drop).map(c => ({ ...c, no: tasks.get(keep)[0].no })));
+      tasks.delete(drop);
+      if (drop === id) break;
+    }
+  }
   // Задача, прочитанная в нескольких проходах: самое точное название тела, затем вариант с числами, затем самые уверенные числа.
   for (const [id, cands] of tasks) {
     const best = cands.slice().sort((a, b) => (SPEC[b.key] || 1) - (SPEC[a.key] || 1) || !!b.pr - !!a.pr || (b.pr?.conf ?? 0) - (a.pr?.conf ?? 0))[0];
     add(best.key, 'task' + id, { p: best.pr?.p, note: best.pr?.note, task: best.no });
     for (const c of cands) if (c.key === best.key) add(best.key, 'task' + id, { ev: c.ev, pos: c.pos });
   }
-  // Если тело уже есть как задача, общий вариант без чисел не нужен — разве что он нашёлся по формуле.
-  for (const [id, h] of hits) if (!h.p && !h.task && [...hits.values()].some(x => (x.p || x.task) && x.key === h.key) && ![...h.ev].some(e => e.startsWith('формула'))) hits.delete(id);
+  // Если тело того же семейства уже есть как задача, общий вариант без чисел не нужен: найденную формулу записываем задаче.
+  // «Призмы» в заголовке над задачами про правильную призму — это те же задачи.
+  // Так же и с числами: один проход не прочёл номер «Задача 11.», но числа те же — это та же задача.
+  for (const [id, h] of hits) {
+    if (h.task) continue;
+    const same = x => x.key === h.key && JSON.stringify(x.p) === JSON.stringify(h.p);
+    const ts = h.p ? [...hits.values()].filter(x => x.task && same(x)) : [...hits.values()].filter(x => (x.p || x.task) && fam(x.key) === fam(h.key));
+    const t = ts.find(x => x.key === h.key) || ts[0];
+    if (!t) continue;
+    for (const e of h.ev) if (e.startsWith('формула')) t.ev.add(e);
+    hits.delete(id);
+  }
   // Порядок — как на странице: по первому слову, а если тело найдено только по формуле — по месту формулы.
   return [...hits.values()].sort((a, b) => (a.pos < 2 ? a.pos : a.fpos) - (b.pos < 2 ? b.pos : b.fpos));
 }
@@ -246,7 +276,7 @@ function prepare(bmp, { long, bin }) {
 }
 
 // ---------- Tesseract ----------
-const T = { worker: null, loading: null, onProgress: null, seq: 0, img: null };
+const T = { worker: null, loading: null, onProgress: null, seq: 0, img: null, psm: '6' };
 function loadScript(src) {
   return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => fail(new Error('script')); document.head.append(s); });
 }
@@ -258,6 +288,13 @@ function getWorker() {
     return T.worker;
   })().catch(e => { T.loading = null; throw e; });
   return T.loading;
+}
+// Режим разбора страницы Tesseract: у Tesseract.js по умолчанию 6 (один блок текста). На наших снимках он читает лучше,
+// чем автоматический 3: тот теряет куски страницы с колонками. Оставлен параметр, чтобы сравнивать режимы.
+async function read(image, psm) {
+  const worker = await getWorker();
+  if (T.psm !== psm) { await worker.setParameters({ tessedit_pageseg_mode: psm }); T.psm = psm; }
+  return worker.recognize(image);
 }
 
 // ---------- окно ----------
@@ -282,11 +319,11 @@ async function scan(blob) {
       if (m.status === 'recognizing text') { setBar((pass + m.progress) / PASSES.length); say(pass ? 'Перечитываю страницу ещё раз, чтобы найти больше…' : 'Читаю страницу…'); }
       else if (/load|initiali/.test(m.status) && !pass) say('Загружаю распознаватель…');
     };
-    const worker = await getWorker();
+    await getWorker();
     const bmp = await bitmap(blob);
     for (; pass < PASSES.length; pass++) {
       if (!alive()) return;
-      const { data } = await worker.recognize(prepare(bmp, PASSES[pass]));
+      const { data } = await read(prepare(bmp, PASSES[pass]), '6');
       if (!alive()) return;
       texts.push({ text: data.text, words: data.words });
       showHits(analyze(texts), pass === PASSES.length - 1);
@@ -312,7 +349,7 @@ function showHits(hits, done) {
   box.innerHTML = `<ul class="book-hits">${hits.map(h => {
     const t = targets(h);
     return `<li><button type="button" class="book-hit" data-go="${esc(t.go)}" data-name="${esc(h.name)}" data-p="${esc(h.p ? paramText(h.p) : '')}">` +
-      `<b>${esc(h.name)}</b>${h.p ? `<span>${esc(paramText(h.p))}${h.task ? ` · задача ${esc(h.task)}` : ''}</span>` : ''}` +
+      `<b>${esc(h.name)}</b>${h.p || h.task ? `<span>${esc([h.p ? paramText(h.p) : '', h.task ? `задача ${h.task}` : ''].filter(Boolean).join(' · '))}</span>` : ''}` +
       `${h.note ? `<span>${esc(h.note)}</span>` : ''}<small>Нашёл: ${esc([...h.ev].slice(0, 3).join(', '))}</small></button>` +
       (t.alt ? `<button type="button" class="fx-link book-alt" data-go="${esc(t.alt)}" data-name="${esc(h.name)}">${esc(t.altText)}</button>` : '') + '</li>';
   }).join('')}</ul>`;
@@ -345,5 +382,6 @@ $('bookHits').addEventListener('click', e => { const b = e.target.closest('[data
 $('bookClose').addEventListener('click', () => $('book').close());
 $('book').addEventListener('close', () => { T.seq++; });
 
-window.TEXTBOOK = { open, scan, analyze, flat };
+window.TEXTBOOK = { open, scan, analyze, flat, targets, go, read, prepare, getWorker, paramText, byKey, fam,
+  set onProgress(fn) { T.onProgress = fn; } };
 }

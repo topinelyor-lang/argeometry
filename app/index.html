@@ -8,7 +8,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <header class="top">
@@ -86,6 +86,27 @@
   <details class="book-text" id="bookText" hidden><summary>Что прочитал распознаватель</summary><pre></pre></details>
 </dialog>
 
+<section class="live" id="live" hidden aria-label="Живой сканер учебника">
+  <video id="liveVid" playsinline muted aria-hidden="true"></video>
+  <canvas id="liveMarks" aria-hidden="true"></canvas>
+  <div class="live-aim" id="liveAim" aria-hidden="true"><i></i></div>
+  <model-viewer id="liveMv" camera-controls auto-rotate auto-rotate-delay="0" rotation-per-second="24deg" interaction-prompt="none"
+    shadow-intensity="0.9" exposure="1.1" environment-image="neutral" camera-orbit="30deg 66deg 105%"
+    ar ar-modes="webxr quick-look" ar-placement="floor" ar-scale="fixed" alt="Фигура, найденная в учебнике"></model-viewer>
+  <div class="live-top">
+    <button type="button" id="liveClose" aria-label="Закрыть сканер">✕</button>
+    <button type="button" id="liveTorch" aria-pressed="false" hidden>Фонарик</button>
+  </div>
+  <div class="live-foot">
+    <div class="live-card" id="liveCard" hidden>
+      <b id="liveName"></b><span id="liveParams"></span><small id="liveVals"></small>
+      <div class="live-act"><button type="button" class="live-ar" id="liveAR" hidden>Поставить на стол</button><button type="button" id="liveOpen">Подробнее</button></div>
+    </div>
+    <p id="liveMsg" role="status"></p>
+    <button type="button" class="live-photo" id="livePhoto">Сканировать по фото</button>
+  </div>
+</section>
+
 <footer class="foot">Модели построены движком Sculta из формул: размеры точные, в AR тела показываются в натуральную величину.</footer>
 
 <script src="content.js?v=4"></script>
@@ -93,8 +114,9 @@
 <script src="assets.js?v=4"></script>
 <script src="formula-core.js?v=4"></script>
 <script src="formula-cards.js?v=4"></script>
-<script src="formula-ui.js?v=4"></script>
-<script src="textbook.js?v=4"></script>
+<script src="formula-ui.js?v=5"></script>
+<script src="textbook.js?v=6"></script>
+<script src="live.js?v=1"></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
 <script src="app.js?v=4"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
