@@ -1,0 +1,4 @@
+.DS_Store
+__pycache__/
+# адреса моделей приватного артефакта claude.ai, нужны только локально
+build/artifact-assets.js

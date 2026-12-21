@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ARgeometry</title>
+<meta name="claude:search" content="ARgeometry — учебное приложение по стереометрии с 3D и дополненной реальностью. Ученик выбирает тело (куб, призму, пирамиду, правильные многогранники, цилиндр, конус, шар), вращает его, складывает развёртку, двигает секущую плоскость, считает площади и объёмы и проходит короткий тест. Похоже на интерактивный учебник геометрии с моделями на клетчатом фоне.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#cube"><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10z M16 3v13l12-6 M16 16 4 10 M16 16v13"/></svg></span><span>AR<b>geometry</b></span></a>
+  <p class="tag">Стереометрия, которую можно поставить на парту</p>
+  <p class="score" id="score"></p>
+</header>
+
+<main class="layout">
+  <nav class="catalog" id="catalog" aria-label="Тела"></nav>
+
+  <section class="stage" aria-labelledby="title">
+    <div class="head">
+      <h1 id="title">Куб</h1>
+      <p id="lead"></p>
+    </div>
+    <div class="modes" id="modes" role="tablist" aria-label="Режим"></div>
+    <div class="vwrap">
+    <div class="viewer" id="viewer">
+      <model-viewer id="mv" camera-controls touch-action="pan-y" shadow-intensity="0.9" shadow-softness="0.8"
+        exposure="1.05" environment-image="neutral" interaction-prompt="none" camera-orbit="30deg 72deg 118%"
+        ar ar-modes="webxr scene-viewer quick-look" ar-placement="floor" ar-scale="fixed" alt="3D-модель тела">
+        <div class="loading" slot="progress-bar" id="progress"></div>
+      </model-viewer>
+      <button class="ar" id="arBtn" type="button" hidden>Смотреть в AR</button>
+    </div>
+    <div class="toggles" id="toggles"></div>
+    </div>
+    <div class="scrub" id="scrub" hidden>
+      <div class="fams" id="fams" role="tablist" aria-label="Семейство сечений"></div>
+      <div class="slide">
+        <button class="play" id="play" type="button" aria-label="Проиграть">▶</button>
+        <input type="range" id="frame" min="0" max="6" step="1" value="0" aria-label="Положение">
+        <output id="frameLabel" for="frame"></output>
+      </div>
+      <p class="readout" id="readout"></p>
+      <p class="hint" id="hint"></p>
+    </div>
+    <p class="arnote" id="arNote"></p>
+  </section>
+
+  <aside class="study" aria-label="Учёба">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-theory" aria-selected="true" data-tab="theory">Теория</button>
+      <button role="tab" id="tab-calc" aria-selected="false" data-tab="calc">Калькулятор</button>
+      <button role="tab" id="tab-quiz" aria-selected="false" data-tab="quiz">Проверь себя</button>
+    </div>
+    <div class="panel" id="panel" role="tabpanel"></div>
+  </aside>
+</main>
+
+<footer class="foot">Модели построены движком Sculta из формул: размеры точные, в AR тела показываются в натуральную величину.</footer>
+
+<script src="content.js"></script>
+<script src="models.js"></script>
+<script src="assets.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
+<script src="app.js"></script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
