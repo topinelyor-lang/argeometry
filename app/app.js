@@ -21,7 +21,7 @@ const VOL = {
 };
 
 const S = { id: null, mode: 'body', fam: 0, frame: 0, src: '', tab: store.get('tab', 'theory'), timer: null, xr: false,
-  look: { labels: true, edges: true, transp: true, extra: false } };
+  look: { labels: true, edges: true, transp: true, extra: false, dims: true, info: true } };
 
 // ---------- каталог ----------
 function renderCatalog() {
@@ -64,7 +64,7 @@ function setMode(key) {
   renderToggles();
   if (key === 'body') {
     $('scrub').hidden = true;
-    showModel(M[S.id].body.src, null, true);
+    showModel(M[S.id].body.src, viewOf(M[S.id].body), true);
   } else {
     $('scrub').hidden = false;
     setFamily(0);
@@ -73,10 +73,10 @@ function setMode(key) {
 
 function frameSet() {
   const m = M[S.id];
-  if (S.mode === 'net') return { frames: m.net.frames.map(src => ({ src })), view: m.net.view };
+  if (S.mode === 'net') return { frames: m.net.frames.map(src => ({ src })), view: m.net.view, viewInfo: m.net.viewInfo };
   if (S.mode === 'sections') return m.sections[S.fam];
   const s = m.scenes[+S.mode.slice(5)];
-  return { frames: s.frames.map(src => ({ src })), view: s.view, scene: s.id };
+  return { frames: s.frames.map(src => ({ src })), view: s.view, viewInfo: s.viewInfo, scene: s.id };
 }
 
 function setFamily(i) {
@@ -109,8 +109,11 @@ function setFrame(k, fresh) {
     $('frameLabel').textContent = n > 1 ? (k === 0 ? 'вместе' : `${Math.round(k / (n - 1) * 100)}%`) : '';
     [$('readout').textContent, $('hint').textContent] = VOL[fs.scene];
   }
-  showModel(fr.src, fs.view, fresh);
+  showModel(fr.src, viewOf(fs), fresh);
 }
+
+// С табличкой камера отъезжает, чтобы в кадр попали и тело, и табличка.
+function viewOf(set) { return (S.look.info && set.viewInfo) || set.view || null; }
 
 // ---------- просмотр ----------
 function attr(name, value) { mv.setAttribute(name, value); }
@@ -122,7 +125,9 @@ function showModel(src, view, fresh) {
     attr('camera-target', view.target.map(v => v + 'm').join(' '));
     attr('min-camera-orbit', `auto auto ${(r * 0.35).toFixed(3)}m`);
     attr('max-camera-orbit', `auto auto ${(r * 2.2).toFixed(3)}m`);
-    if (fresh || !mv.getCameraOrbit) attr('camera-orbit', `30deg ${S.mode === 'net' ? 48 : 62}deg ${r.toFixed(3)}m`);
+    // табличка стоит справа от тела, поэтому с ней смотрим слева-спереди, чтобы она не заслоняла тело
+    const az = S.look.info ? -28 : 30;
+    if (fresh || !mv.getCameraOrbit) attr('camera-orbit', `${az}deg ${S.mode === 'net' ? 48 : S.mode === 'body' ? 66 : 62}deg ${r.toFixed(3)}m`);
     else { const o = mv.getCameraOrbit(); attr('camera-orbit', `${o.theta}rad ${o.phi}rad ${o.radius}m`); }
   } else {
     attr('field-of-view', 'auto');
@@ -151,8 +156,10 @@ function renderHotspots() {
 
 function renderToggles() {
   const m = M[S.id], b = C.bodies[S.id];
-  const items = S.mode !== 'body' ? [] : [
+  const items = S.mode !== 'body' ? [['info', 'Табличка']] : [
     ...(m.body.hotspots?.length ? [['labels', 'Подписи']] : []),
+    ...(m.body.dims ? [['dims', 'Размеры']] : []),
+    ['info', 'Табличка'],
     ['edges', ROUND.includes(S.id) ? 'Контур' : 'Рёбра'],
     ['transp', 'Прозрачность'],
     ...(m.body.extra ? [['extra', b.extraName || 'Отрезки']] : []),
@@ -167,12 +174,22 @@ function setAlpha(mat, a) {
   mat.setAlphaMode(a < 0.999 ? 'BLEND' : 'OPAQUE');
 }
 
+// Табличка и подписи размеров — картинки со скруглёнными углами: видимые рисуются с маской по альфе.
+function setCard(mat, on) {
+  const pbr = mat.pbrMetallicRoughness, c = pbr.baseColorFactor;
+  pbr.setBaseColorFactor([c[0], c[1], c[2], on ? 1 : 0]);
+  mat.setAlphaMode(on ? 'MASK' : 'BLEND');
+}
+
 // Подписи в 3D — это HTML-метки; запечённые в модель буквы включаются только для AR.
 function applyLook(forAR) {
   const model = mv.model;
   if (!model) return;
   for (const mat of model.materials) {
     if (mat.name === 'labels') setAlpha(mat, forAR && S.look.labels ? 1 : 0);
+    else if (mat.name === 'info') setCard(mat, S.look.info);
+    else if (mat.name === 'dimtext') setCard(mat, S.look.dims);
+    else if (mat.name === 'dims') setAlpha(mat, S.look.dims ? 1 : 0);
     else if (S.mode !== 'body') continue;
     else if (mat.name === 'edges') setAlpha(mat, S.look.edges ? 1 : 0);
     else if (mat.name === 'extra') setAlpha(mat, S.look.extra ? 1 : 0);
@@ -184,7 +201,7 @@ function updateAR() {
   const ok = !!mv.canActivateAR;
   $('arBtn').hidden = !ok;
   $('arNote').textContent = ok
-    ? `В AR модель стоит в натуральную величину: ${C.bodies[S.id].dims}.`
+    ? `В AR модель стоит в натуральную величину: ${C.bodies[S.id].dims}. ${S.look.info ? 'Перед ней лежит табличка с формулами.' : ''}`
     : 'AR открывается на телефоне: откройте приложение по прямой ссылке в Safari на iPhone или в Chrome на Android и нажмите «Смотреть в AR». Здесь модель можно вращать мышью или пальцем.';
 }
 
@@ -288,6 +305,10 @@ $('toggles').addEventListener('change', e => {
   const k = e.target.dataset.look;
   if (!k) return;
   S.look[k] = e.target.checked;
+  if (k === 'info') {                       // табличка меняет кадр
+    if (S.mode === 'body') showModel(S.src, viewOf(M[S.id].body), true);
+    else setFrame(S.frame, true);
+  }
   applyLook(false);
   renderHotspots();
 });

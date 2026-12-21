@@ -6,6 +6,9 @@
 
 Writes app/models/<body>/*.glb, app/models.js (manifest: frames, hotspots, section areas,
 catalogue drawings) and keeps every generated Sculta-Pipe script in build/scripts/.
+Each GLB also gets study overlays for AR (tools/overlay.py): an info plate with formulas
+and, for bodies, dimension labels. They are drawn with Pillow because Sculta's text3d
+has no Cyrillic.
 """
 import json
 import math
@@ -20,6 +23,7 @@ from geom import (Poly, add, classify, cone_poly, cross, cube, cylinder_poly, do
                   find_net, chain_tree, fold_angles, icosahedron, length, mean, mul, net_frame, ngon,
                   octahedron, polygon_area, quad_pyramid, section_polygon, sphere_poly, sub, tetrahedron,
                   to_gltf, tri_prism, unit)
+import overlay  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 APP = os.path.join(ROOT, 'app')
@@ -34,7 +38,7 @@ CORAL_DARK = (0.72, 0.10, 0.08)
 NET = [(0.27, 0.47, 0.98), (1.0, 0.78, 0.18), (1.0, 0.42, 0.36), (0.18, 0.70, 0.78), (0.62, 0.45, 0.95), (0.98, 0.58, 0.22)]
 NET_STEPS = 7
 
-JOBS = []       # (script path, glb path, source)
+JOBS = []       # (script path, glb path, source, overlay or None)
 MANIFEST = {}
 
 # ---------- Sculta-Pipe snippets ----------
@@ -91,13 +95,112 @@ def label_list(items, h=0.018):
     return '[\n  ' + ',\n  '.join(out) + '\n]'
 
 
-def job(rel, lines):
-    """Queue one scene: rel is 'cube/body' -> app/models/cube/body.glb."""
+def job(rel, lines, ov=None):
+    """Queue one scene: rel is 'cube/body' -> app/models/cube/body.glb. ov: study overlay (see apply_overlay)."""
     src = '\n'.join(lines) + '\n'
     script = os.path.join(SCRIPTS, rel + '.sculta')
     glb = os.path.join(MODELS, rel + '.glb')
-    JOBS.append((script, glb, src))
+    JOBS.append((script, glb, src, ov))
     return 'models/' + rel + '.glb'
+
+# ---------- study overlays: plate with formulas, dimension lines and labels ----------
+
+
+def num(x, d=1):
+    """Russian number: 2400, 1546,4."""
+    if abs(x - round(x)) < 1e-6:
+        return str(int(round(x)))
+    return f'{x:.{d}f}'.replace('.', ',')
+
+
+def eq(x, d=1):
+    return ('= ' if abs(x - round(x)) < 1e-6 else '≈ ') + num(x, d)
+
+
+def dim(text, segs, dots, center, elev):
+    return {'text': text, 'segs': segs, 'dots': dots, 'center': center, 'elev': elev}
+
+
+def edge_dim(P, text, c):
+    """Dimension of the front-most horizontal edge, drawn 3 cm outside the body."""
+    best = None
+    for a, b in P.E:
+        p, q = P.V[a], P.V[b]
+        d = sub(q, p)
+        if abs(d[2]) > 0.25 * length(d):
+            continue
+        m = mean([p, q])
+        key = (round(m[1], 3), m[2])
+        if best is None or key < best[0]:
+            best = (key, p, q, m)
+    _, p, q, m = best
+    o = sub(m, c)
+    out = unit((o[0], o[1], 0))
+    A, B = add(p, mul(out, 0.03)), add(q, mul(out, 0.03))
+    segs = [(A, B), (add(p, mul(out, 0.006)), add(A, mul(out, 0.008))), (add(q, mul(out, 0.006)), add(B, mul(out, 0.008)))]
+    mid = mean([A, B])
+    if m[2] < 0.01:                       # edge on the table: the label stands in front of the line
+        center = (mid[0] + out[0] * 0.024, mid[1] + out[1] * 0.024, 0.012)
+        return dim(text, segs, [A, B], center, 60)
+    center = (mid[0], mid[1], mid[2] - 0.02)
+    return dim(text, segs, [A, B], center, 80)
+
+
+def height_dim(text, top, y0, x_base, x_line):
+    """Vertical dimension on the left: from the table (z = 0) to the point top."""
+    H = top[2]
+    A, B = (x_line, y0, 0.0), (x_line, y0, H)
+    segs = [(A, B), ((x_base - 0.006, y0, 0.0), (x_line - 0.008, y0, 0.0)), ((top[0] - 0.006, y0, H), (x_line - 0.008, y0, H))]
+    return dim(text, segs, [A, B], (x_line - 0.05, y0, H / 2), 80)
+
+
+def radius_dim(text, O, A, floor=True):
+    """Radius OA pointing to the viewer, label just in front of A."""
+    if floor:
+        center = (A[0], A[1] - 0.036, 0.012)
+        lead = (A[0], A[1] - 0.028, 0.002)
+        return dim(text, [(O, A), (A, lead)], [O, A], center, 60)
+    center = (A[0], A[1] - 0.04, A[2])
+    return dim(text, [(O, A), (A, (A[0], A[1] - 0.038, A[2]))], [O, A], center, 80)
+
+
+def slant_dim(text, S, A, toward):
+    """A slanted segment (generatrix) with the label to the side, joined by a leader."""
+    m = mean([S, A])
+    center = add(m, toward)
+    edge = (center[0] - overlay.LABEL_M[0] / 2, center[1], center[2])
+    return dim(text, [(S, A), (m, edge)], [S, A], center, 80)
+
+
+def dims_lines(dims):
+    segs = [s for d in dims for s in d['segs']]
+    dots = [p for d in dims for p in d['dots']]
+    items = [f'tube([{f3(a)}, {f3(b)}], r=0.0011)' for a, b in segs]
+    items += [f'sphere(0.0028, segs=12, rings=6, at={f3(p)})' for p in dots]
+    return f'dims = [\n  ' + ',\n  '.join(items) + f'\n] | {mat("dims", CORAL_DARK)}'
+
+
+def label_cards(dims):
+    return [(d['text'], overlay.card(d['center'], overlay.LABEL_M, d['elev'])) for d in dims]
+
+
+def info_overlay(points, title, lines, labels=()):
+    """Overlay spec: plate to the right of points (and of the labels), plus the labels themselves."""
+    pts = list(points) + [p for _, cs in labels for p in cs]
+    return {'plate': (title, lines), 'plate_corners': overlay.plate_corners(pts, 0.04), 'labels': list(labels)}
+
+
+def apply_overlay(glb, ov):
+    texts = [t for t, _ in ov['labels']]
+    png, uvs, _ = overlay.atlas(ov['plate'], texts)
+    groups = [('info', [(ov['plate_corners'], uvs['plate'])])]
+    if texts:
+        groups.append(('dimtext', [(cs, uvs[i]) for i, (_, cs) in enumerate(ov['labels'])]))
+    overlay.add_overlay(glb, png, groups)
+
+
+def plate_points(ov):
+    return list(ov['plate_corners']) + [p for _, cs in ov['labels'] for p in cs]
 
 # ---------- bodies ----------
 
@@ -112,8 +215,11 @@ def label_pos(p, c, vertex=True, k=0.024):
 
 
 class Body:
-    def __init__(self, key, poly, expr=None, smooth=False, extras=(), points=(), rims=(), labels=True, approx=None):
+    def __init__(self, key, poly, expr=None, smooth=False, extras=(), points=(), rims=(), labels=True, approx=None,
+                 info=None, dims=()):
         self.key = key
+        self.info = info                      # texts for the AR plate (see INFO in main)
+        self.dims = list(dims)                # dimension lines with labels
         self.poly = poly                      # exact polyhedron, or a fine approximation of a round body
         self.expr = expr or solid(poly.planes())
         self.smooth = smooth
@@ -150,8 +256,15 @@ def build_body(b):
         placed = [(n, label_pos(p, c, vx)) for n, p, vx in pts]
         lines.append(f'labels = {label_list(placed)} | {mat("labels", INK)}')
         hot = [{'t': n, 'p': [round(x, 4) for x in to_gltf(add(q, (0, -0.002, 0)))]} for n, q in placed]
-    src = job(f'{b.key}/body', lines)
-    return {'src': src, 'hotspots': hot, 'extra': bool(b.extras)}
+    if b.dims:
+        lines.append(dims_lines(b.dims))
+    inf = b.info
+    cards = label_cards(b.dims)
+    body_pts = list(b.poly.V) + [p for d in b.dims for s in d['segs'] for p in s] + [p for _, cs in cards for p in cs]
+    ov = info_overlay(body_pts, inf['name'], [(inf['dims'], 'muted')] + inf['calc'] + [(inf['foot'], 'muted')], cards)
+    src = job(f'{b.key}/body', lines, ov)
+    return {'src': src, 'hotspots': hot, 'extra': bool(b.extras), 'dims': bool(b.dims),
+            'view': view_of(body_pts), 'viewInfo': view_of(body_pts + plate_points(ov))}
 
 
 def view_of(points):
@@ -163,10 +276,10 @@ def view_of(points):
 
 # ---------- nets ----------
 
-def build_net(b, tree=None, colors=None):
+def build_net(b, tree=None, colors=None, info=None):
     P = b.approx
     parent, order, ang = tree or find_net(P)
-    frames, allpts = [], []
+    frames, allpts, scenes = [], [], []
     t = 0.003
     for k in range(NET_STEPS):
         s = k / (NET_STEPS - 1)
@@ -178,8 +291,14 @@ def build_net(b, tree=None, colors=None):
             col = colors(f) if colors else i % len(NET)
             lines.append(f'f{i} = {slab(poly, n, t, lift=(0, 0, t / 2))}\n  | flat() | {mat(f"net{col}", NET[col])}')
             allpts += poly
-        frames.append(job(f'{b.key}/net_{k}', lines))
-    return {'frames': frames, 'view': view_of(allpts)}
+        scenes.append((k, s, lines))
+    inf = info.info if info else b.info
+    for k, s, lines in scenes:           # the plate stays in one place while the net folds
+        state = 'Развёртка лежит на плоскости' if k == 0 else 'Развёртка сложилась в тело' if k == NET_STEPS - 1 \
+            else f'Сложено на {round(s * 100)}%'
+        ov = info_overlay(allpts, 'Развёртка ' + inf['gen'], inf['net'] + [(state, 'muted')])
+        frames.append(job(f'{b.key}/net_{k}', lines, ov))
+    return {'frames': frames, 'view': view_of(allpts), 'viewInfo': view_of(allpts + plate_points(ov))}
 
 # ---------- sections ----------
 
@@ -200,11 +319,15 @@ def build_sections(b, families):
                      f'section = {slab(poly, n, 0.0016)}\n  | flat() | {mat("section", CORAL)}',
                      f'outline = {loop_tube(poly, 0.0017)} | {mat("outline", CORAL_DARK)}',
                      f'edges = {b.edge_lines(0.0014)} | {mat("edges", INK)}']
-            src = job(f'{b.key}/sec_{fam["id"]}_{len(frames)}', lines)
+            inf = b.info
+            ov = info_overlay(b.poly.V, 'Сечение ' + inf['gen'], [
+                (f'{fam["title"]} · {fam["label"](param)}', 'muted'), (shape[0].upper() + shape[1:], 'accent'),
+                (f'S ≈ {num(area * 1e4)} см²', 'key'), (inf['dims'], 'muted')])
+            src = job(f'{b.key}/sec_{fam["id"]}_{len(frames)}', lines, ov)
             frames.append({'src': src, 'shape': shape, 'area': round(area * 1e4, 1), 'label': fam['label'](param),
                            'n': len(poly)})
         out.append({'id': fam['id'], 'title': fam['title'], 'hint': fam['hint'], 'frames': frames,
-                    'view': view_of(b.poly.V)})
+                    'view': view_of(b.poly.V), 'viewInfo': view_of(list(b.poly.V) + plate_points(ov))})
     return out
 
 # ---------- catalogue drawings (textbook style SVG, hidden edges dashed) ----------
@@ -412,6 +535,85 @@ def main():
          'name': lambda p, poly: 'большой круг' if p == 0 else 'круг'},
     ]
 
+    # ---- texts for the AR plates (sizes in cm) and dimension lines ----
+    r3, r2, r5, pi = math.sqrt(3), math.sqrt(2), math.sqrt(5), math.pi
+    a = 20
+    so, ap = r3 / 4 * a * a, math.sqrt(20 ** 2 + 10 ** 2)
+    lc = math.sqrt(9 ** 2 + 20 ** 2)
+    S = {
+        'cube': f'S = 6a² {eq(6 * a * a)} см²',
+        'prism': f'S = 2Sₒ + 3ah {eq(2 * so + 3 * a * a)} см²',
+        'pyramid': f'S = a² + 2am {eq(a * a + 2 * a * ap)} см²',
+        'tetra': f'S = a²·√3 {eq(22 ** 2 * r3)} см²',
+        'octa': f'S = 2√3·a² {eq(2 * r3 * 16 ** 2)} см²',
+        'dodeca': f'S = 3√(25 + 10√5)·a² {eq(3 * math.sqrt(25 + 10 * r5) * 8 ** 2)} см²',
+        'icosa': f'S = 5√3·a² {eq(5 * r3 * 12 ** 2)} см²',
+        'cylinder': f'S = 2πr(r + h) {eq(2 * pi * 8 * 28)} см²',
+        'cone': f'S = πr(r + l) {eq(pi * 9 * (9 + lc))} см²',
+        'sphere': f'S = 4πR² {eq(4 * pi * 100)} см²',
+    }
+
+    def info(name, gen, dims_, calc, foot, net=()):
+        return {'name': name, 'gen': gen, 'dims': dims_, 'calc': calc, 'foot': foot, 'net': list(net)}
+
+    INFO = {
+        'cube': info('Куб', 'куба', 'Ребро a = 20 см',
+                     [(S['cube'], 'key'), (f'V = a³ {eq(a ** 3)} см³', 'key'), (f'Диагональ d = a√3 {eq(a * r3)} см', 'text')],
+                     'Вершин 8 · рёбер 12 · граней 6',
+                     [('6 равных квадратов. Всего у куба 11 разных развёрток', 'text'), (S['cube'], 'key')]),
+        'prism': info('Правильная треугольная призма', 'призмы', 'a = 20 см, h = 20 см',
+                      [(f'Основание Sₒ = (√3/4)·a² {eq(so)} см²', 'text'), (S['prism'], 'key'), (f'V = Sₒ·h {eq(so * a)} см³', 'key')],
+                      'Вершин 6 · рёбер 9 · граней 5',
+                      [('2 правильных треугольника и 3 прямоугольника', 'text'), (S['prism'], 'key')]),
+        'pyramid': info('Правильная четырёхугольная пирамида', 'пирамиды', 'a = 20 см, h = 20 см',
+                        [(f'Апофема m = √(h² + (a/2)²) {eq(ap)} см', 'text'), (S['pyramid'], 'key'), (f'V = ⅓·a²·h {eq(a ** 3 / 3)} см³', 'key')],
+                        'Вершин 5 · рёбер 8 · граней 5',
+                        [('Квадрат и 4 равных равнобедренных треугольника', 'text'), (S['pyramid'], 'key')]),
+        'tetra': info('Правильный тетраэдр', 'тетраэдра', 'Ребро a = 22 см',
+                      [(f'Высота h = a·√(2/3) {eq(22 * math.sqrt(2 / 3))} см', 'text'), (S['tetra'], 'key'), (f'V = a³/(6√2) {eq(22 ** 3 / (6 * r2))} см³', 'key')],
+                      'Вершин 4 · рёбер 6 · граней 4',
+                      [('4 правильных треугольника', 'text'), (S['tetra'], 'key')]),
+        'octa': info('Правильный октаэдр', 'октаэдра', 'Ребро a = 16 см',
+                     [('Две пирамиды, сложенные основаниями', 'text'), (S['octa'], 'key'), (f'V = (√2/3)·a³ {eq(r2 / 3 * 16 ** 3)} см³', 'key')],
+                     'Вершин 6 · рёбер 12 · граней 8',
+                     [('8 правильных треугольников', 'text'), (S['octa'], 'key')]),
+        'dodeca': info('Додекаэдр', 'додекаэдра', 'Ребро a = 8 см',
+                       [('12 правильных пятиугольников', 'text'), (S['dodeca'], 'key'), (f'V = (15 + 7√5)/4·a³ {eq((15 + 7 * r5) / 4 * 8 ** 3)} см³', 'key')],
+                       'Вершин 20 · рёбер 30 · граней 12',
+                       [('12 правильных пятиугольников', 'text'), (S['dodeca'], 'key')]),
+        'icosa': info('Икосаэдр', 'икосаэдра', 'Ребро a = 12 см',
+                      [('20 правильных треугольников', 'text'), (S['icosa'], 'key'), (f'V = 5(3 + √5)/12·a³ {eq(5 * (3 + r5) / 12 * 12 ** 3)} см³', 'key')],
+                      'Вершин 12 · рёбер 30 · граней 20',
+                      [('20 правильных треугольников', 'text'), (S['icosa'], 'key')]),
+        'cylinder': info('Цилиндр', 'цилиндра', 'r = 8 см, h = 20 см',
+                         [(f'Боковая поверхность 2πrh {eq(2 * pi * 8 * 20)} см²', 'text'), (S['cylinder'], 'key'), (f'V = πr²h {eq(pi * 64 * 20)} см³', 'key')],
+                         'Осевое сечение — прямоугольник 2r × h',
+                         [(f'Прямоугольник 2πr × h ({num(2 * pi * 8)} × 20 см) и два круга', 'text'), (S['cylinder'], 'key')]),
+        'cone': info('Конус', 'конуса', 'r = 9 см, h = 20 см',
+                     [(f'Образующая l = √(r² + h²) {eq(lc)} см', 'text'), (S['cone'], 'key'), (f'V = ⅓·πr²h {eq(pi * 81 * 20 / 3)} см³', 'key')],
+                     'Осевое сечение — равнобедренный треугольник',
+                     [(f'Круговой сектор с углом {eq(360 * 9 / lc)}° и круг', 'text'), (S['cone'], 'key')]),
+        'sphere': info('Шар', 'шара', 'Радиус R = 10 см',
+                       [(S['sphere'], 'key'), (f'V = 4/3·πR³ {eq(4 / 3 * pi * 1000)} см³', 'key'), ('Любое сечение шара — круг', 'text')],
+                       'Все точки поверхности на расстоянии R от центра'),
+    }
+    for b_ in (cb, pb, yb, tb, ob, db, ib, yb_cyl, kb, sb):
+        b_.info = INFO[b_.key]
+    cen = lambda P: mean(P.V)  # noqa: E731
+    cb.dims = [edge_dim(C, 'a = 20 см', cen(C))]
+    pb.dims = [edge_dim(Pr, 'a = 20 см', cen(Pr)), height_dim('h = 20 см', Pr.V[3], Pr.V[0][1], Pr.V[0][0], Pr.V[0][0] - 0.03)]
+    yb.dims = [edge_dim(Py, 'a = 20 см', cen(Py)), height_dim('h = 20 см', Py.V[4], 0.0, -0.1, -0.13)]
+    tA, tC = T.V[0], T.V[2]
+    x_t = tA[0] + (0 - tA[1]) / (tC[1] - tA[1]) * (tC[0] - tA[0])       # left side of the base at y = 0
+    tb.dims = [edge_dim(T, 'a = 22 см', cen(T)), height_dim(f'h {eq(T.V[3][2] * 100)} см', T.V[3], 0.0, x_t, tA[0] - 0.03)]
+    ob.dims = [edge_dim(Oc, 'a = 16 см', cen(Oc))]
+    db.dims = [edge_dim(Do, 'a = 8 см', cen(Do))]
+    ib.dims = [edge_dim(Ic, 'a = 12 см', cen(Ic))]
+    yb_cyl.dims = [radius_dim('r = 8 см', (0, 0, 0), (0, -r, 0)), height_dim('h = 20 см', (-r, 0, h), 0.0, -r, -r - 0.03)]
+    kb.dims = [radius_dim('r = 9 см', (0, 0, 0), (0, -rc, 0)), height_dim('h = 20 см', S_, 0.0, -rc, -rc - 0.03),
+               slant_dim(f'l {eq(lc)} см', S_, (0, -rc, 0), (0.088, -0.05, 0.012))]
+    sb.dims = [radius_dim('R = 10 см', (0, 0, R), (0, -R, R), floor=False)]
+
     bodies = [
         (cb, cube_secs, True), (pb, prism_secs, True), (yb, pyr_secs, True), (tb, tet_secs, True), (ob, oct_secs, True),
         (db, [], True), (ib, [], True), (yb_cyl, cyl_secs, 'cyl'), (kb, cone_secs, 'cone'), (sb, sph_secs, False),
@@ -422,12 +624,12 @@ def main():
             P = cylinder_poly(r, h, 32)
             tree = chain_tree(P, 0, 0, list(range(2, 34)), [1])
             entry['net'] = build_net(Body('cylinder', P), (tree[0], tree[1], fold_angles(P, tree[0])),
-                                     colors=lambda f: 0 if f >= 2 else 1)
+                                     colors=lambda f: 0 if f >= 2 else 1, info=b)
         elif net == 'cone':
             P = cone_poly(rc, hc, 32)
             tree = chain_tree(P, 0, 0, list(range(1, 33)), [])
             entry['net'] = build_net(Body('cone', P), (tree[0], tree[1], fold_angles(P, tree[0])),
-                                     colors=lambda f: 0 if f >= 1 else 1)
+                                     colors=lambda f: 0 if f >= 1 else 1, info=b)
         elif net:
             entry['net'] = build_net(b)
         if secs:
@@ -454,7 +656,7 @@ def main():
         [A1] + [v for v in C.V if abs(v[2]) < 1e-9],           # bottom face
     ]
     moves = [(1, 0, 0), (0, 1, 0), (0, 0, 0)]
-    pyr_frames, allpts = [], []
+    pyr_frames, allpts, pyr_lines = [], [], []
     for k in range(NET_STEPS):
         e = 0.13 * k / (NET_STEPS - 1)
         lines = [f'# ARgeometry: three pyramids, explode {e:.3f} m']
@@ -463,35 +665,51 @@ def main():
             allpts += Q.V
             lines.append(f'p{i} = {solid(Q.planes())}\n  | flat() | {mat(f"net{[0, 1, 2][i]}", NET[[0, 1, 2][i]], 0.92)}')
             lines.append(f'e{i} = {tube_list([(Q.V[x], Q.V[y]) for x, y in Q.E], 0.0016, joints=Q.V)} | {mat("edges", INK)}')
-        pyr_frames.append(job(f'volumes/pyr3_{k}', lines))
+        pyr_lines.append(lines)
+    ov_pyr = info_overlay(allpts, 'Куб = 3 пирамиды', [
+        ('Ребро a = 20 см', 'muted'), (f'V куба = a³ {eq(20 ** 3)} см³', 'key'), (f'V пирамиды = ⅓·a³ {eq(20 ** 3 / 3)} см³', 'key'),
+        ('Общая вершина A₁, основание — грань куба, высота — ребро', 'text')])
+    for k, lines in enumerate(pyr_lines):
+        pyr_frames.append(job(f'volumes/pyr3_{k}', lines, ov_pyr))
     rv, hv = 0.08, 0.2
+    cyl_box = [(x, y, z) for x in (-rv, rv) for y in (-rv, rv) for z in (0, hv)]
+    ov_cone = info_overlay(cyl_box, 'Конус = ⅓ цилиндра', [
+        ('r = 8 см, h = 20 см', 'muted'), (f'V цилиндра = πr²h {eq(math.pi * 64 * 20)} см³', 'key'),
+        (f'V конуса = ⅓·πr²h {eq(math.pi * 64 * 20 / 3)} см³', 'key'), ('Основание и высота у них общие', 'text')])
     cone_cyl = job('volumes/cone_cyl', [
         '# ARgeometry: cone inside cylinder (1/3)',
         f'shell = cyl({rv}, {hv}, segs=96, z0=0) | smooth(40) | {mat("ghost", BODY, 0.18)}',
         f'inner = cone({rv}, 0, {hv}, segs=96, z0=0) | smooth(40) | {mat("section", CORAL)}',
-        f'edges = [{loop_tube(ngon(rv, 64, 0), 0.0018)}, {loop_tube(ngon(rv, 64, hv), 0.0018)}] | {mat("edges", INK)}'])
+        f'edges = [{loop_tube(ngon(rv, 64, 0), 0.0018)}, {loop_tube(ngon(rv, 64, hv), 0.0018)}] | {mat("edges", INK)}'], ov_cone)
     Rs = 0.1
+    sph_box = [(x, y, z) for x in (-Rs, Rs) for y in (-Rs, Rs) for z in (0, 2 * Rs)]
+    ov_sph = info_overlay(sph_box, 'Шар = ⅔ цилиндра', [
+        ('R = 10 см, высота цилиндра 2R = 20 см', 'muted'), (f'V цилиндра = πR²·2R {eq(math.pi * 2000)} см³', 'key'),
+        (f'V шара = 4/3·πR³ {eq(4 / 3 * math.pi * 1000)} см³', 'key'), ('Теорема Архимеда: шар — ⅔ описанного цилиндра', 'text')])
     sph_cyl = job('volumes/sphere_cyl', [
         '# ARgeometry: sphere inside cylinder (2/3)',
         f'shell = cyl({Rs}, {2 * Rs}, segs=96, z0=0) | smooth(40) | {mat("ghost", BODY, 0.18)}',
         f'inner = sphere({Rs}, segs=64, rings=32, at=(0, 0, {Rs})) | smooth(60) | {mat("section", CORAL)}',
-        f'edges = [{loop_tube(ngon(Rs, 64, 0), 0.0018)}, {loop_tube(ngon(Rs, 64, 2 * Rs), 0.0018)}] | {mat("edges", INK)}'])
+        f'edges = [{loop_tube(ngon(Rs, 64, 0), 0.0018)}, {loop_tube(ngon(Rs, 64, 2 * Rs), 0.0018)}] | {mat("edges", INK)}'], ov_sph)
     MANIFEST['volumes'].update({'scenes': [
-        {'id': 'pyr3', 'title': 'Куб = 3 пирамиды', 'frames': pyr_frames, 'view': view_of(allpts), 'slider': 'Раздвинуть'},
-        {'id': 'cone', 'title': 'Конус = ⅓ цилиндра', 'frames': [cone_cyl]},
-        {'id': 'sphere', 'title': 'Шар = ⅔ цилиндра', 'frames': [sph_cyl]},
+        {'id': 'pyr3', 'title': 'Куб = 3 пирамиды', 'frames': pyr_frames, 'view': view_of(allpts),
+         'viewInfo': view_of(allpts + plate_points(ov_pyr)), 'slider': 'Раздвинуть'},
+        {'id': 'cone', 'title': 'Конус = ⅓ цилиндра', 'frames': [cone_cyl], 'view': view_of(cyl_box),
+         'viewInfo': view_of(cyl_box + plate_points(ov_cone))},
+        {'id': 'sphere', 'title': 'Шар = ⅔ цилиндра', 'frames': [sph_cyl], 'view': view_of(sph_box),
+         'viewInfo': view_of(sph_box + plate_points(ov_sph))},
     ]})
 
     run_all()
     with open(os.path.join(APP, 'models.js'), 'w', encoding='utf-8') as fh:
         fh.write('// Generated by tools/build_models.py with Sculta. Do not edit by hand.\n')
         fh.write('window.MODELS = ' + json.dumps(MANIFEST, ensure_ascii=False, indent=1) + ';\n')
-    total = sum(os.path.getsize(g) for _, g, _ in JOBS)
+    total = sum(os.path.getsize(g) for _, g, _, _ in JOBS)
     print(f'{len(JOBS)} models, {total / 1e6:.1f} MB -> {MODELS}')
 
 
 def run_one(item):
-    script, glb, src = item
+    script, glb, src, ov = item
     os.makedirs(os.path.dirname(script), exist_ok=True)
     os.makedirs(os.path.dirname(glb), exist_ok=True)
     with open(script, 'w', encoding='utf-8') as fh:
@@ -503,6 +721,8 @@ def run_one(item):
         res = {'ok': False, 'error': (p.stdout + p.stderr)[:400]}
     if p.returncode != 0 or not res.get('ok'):
         return f'{os.path.relpath(script, ROOT)}: {res.get("error") or p.stderr[:400]}'
+    if ov:
+        apply_overlay(glb, ov)
     return None
 
 

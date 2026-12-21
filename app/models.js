@@ -69,7 +69,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     0.0,
+     0.1,
+     0.0295
+    ],
+    "radius": 0.1918
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1,
+     0.0295
+    ],
+    "radius": 0.2905
+   }
   },
   "net": {
    "frames": [
@@ -88,6 +105,14 @@ window.MODELS = {
      0.1
     ],
     "radius": 0.4472
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1732,
+     0.1
+    ],
+    "radius": 0.6118
    }
   },
   "sections": [
@@ -153,6 +178,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1732
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2786
     }
    },
    {
@@ -231,6 +264,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1732
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2786
     }
    },
    {
@@ -309,6 +350,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1732
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2786
     }
    }
   ],
@@ -367,7 +416,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": false
+   "extra": false,
+   "dims": true,
+   "view": {
+    "target": [
+     -0.06,
+     0.1,
+     0.0006
+    ],
+    "radius": 0.2113
+   },
+   "viewInfo": {
+    "target": [
+     0.08,
+     0.1,
+     0.0006
+    ],
+    "radius": 0.3324
+   }
   },
   "net": {
    "frames": [
@@ -386,6 +452,14 @@ window.MODELS = {
      0.1077
     ],
     "radius": 0.4007
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1616,
+     0.1077
+    ],
+    "radius": 0.5419
    }
   },
   "sections": [
@@ -451,6 +525,14 @@ window.MODELS = {
       -0.0289
      ],
      "radius": 0.1658
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0289
+     ],
+     "radius": 0.274
     }
    }
   ],
@@ -517,7 +599,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     -0.06,
+     0.1,
+     0.0295
+    ],
+    "radius": 0.2288
+   },
+   "viewInfo": {
+    "target": [
+     0.08,
+     0.1,
+     0.0295
+    ],
+    "radius": 0.3369
+   }
   },
   "net": {
    "frames": [
@@ -536,6 +635,14 @@ window.MODELS = {
      -0.0
     ],
     "radius": 0.3421
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1109,
+     -0.0
+    ],
+    "radius": 0.5698
    }
   },
   "sections": [
@@ -601,6 +708,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1732
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2786
     }
    },
    {
@@ -665,6 +780,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1732
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2786
     }
    }
   ],
@@ -715,7 +838,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     -0.06,
+     0.0898,
+     -0.0023
+    ],
+    "radius": 0.2185
+   },
+   "viewInfo": {
+    "target": [
+     0.08,
+     0.0898,
+     -0.0023
+    ],
+    "radius": 0.3415
+   }
   },
   "net": {
    "frames": [
@@ -734,6 +874,14 @@ window.MODELS = {
      0.0635
     ],
     "radius": 0.3062
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.0952,
+     0.0635
+    ],
+    "radius": 0.4183
    }
   },
   "sections": [
@@ -799,6 +947,14 @@ window.MODELS = {
       -0.0318
      ],
      "radius": 0.171
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.0898,
+      -0.0318
+     ],
+     "radius": 0.2822
     }
    },
    {
@@ -863,6 +1019,14 @@ window.MODELS = {
       -0.0318
      ],
      "radius": 0.171
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.0898,
+      -0.0318
+     ],
+     "radius": 0.2822
     }
    }
   ],
@@ -921,7 +1085,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     -0.0,
+     0.1131,
+     0.019
+    ],
+    "radius": 0.1273
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1131,
+     0.019
+    ],
+    "radius": 0.2612
+   }
   },
   "net": {
    "frames": [
@@ -940,6 +1121,14 @@ window.MODELS = {
      0.041
     ],
     "radius": 0.2964
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1348,
+     0.041
+    ],
+    "radius": 0.3779
    }
   },
   "sections": [
@@ -1019,6 +1208,14 @@ window.MODELS = {
       0.0
      ],
      "radius": 0.1131
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1131,
+      0.0
+     ],
+     "radius": 0.2554
     }
    }
   ],
@@ -1028,7 +1225,24 @@ window.MODELS = {
   "body": {
    "src": "models/dodeca/body.glb",
    "hotspots": [],
-   "extra": false
+   "extra": false,
+   "dims": true,
+   "view": {
+    "target": [
+     0.0,
+     0.0891,
+     -0.0
+    ],
+    "radius": 0.1349
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.0891,
+     -0.0
+    ],
+    "radius": 0.2796
+   }
   },
   "net": {
    "frames": [
@@ -1047,6 +1261,14 @@ window.MODELS = {
      0.0098
     ],
     "radius": 0.3624
+   },
+   "viewInfo": {
+    "target": [
+     0.0891,
+     0.136,
+     0.0098
+    ],
+    "radius": 0.543
    }
   },
   "thumb": "<svg viewBox=\"0 0 100 100\" aria-hidden=\"true\"><path class=\"h\" d=\"M23.9 79.7L45.9 70.5M73.6 76.4L45.9 70.5M73.6 76.4L68.7 89.3M73.6 76.4L88.1 49.3M88.1 49.3L92.2 45.4M69.5 26.6L88.1 49.3M45.9 70.5L43.4 39.7M69.5 26.6L43.4 39.7M19.8 29.9L43.4 39.7M69.5 26.6L62.0 8.7\"/><path class=\"v\" d=\"M68.7 89.3L38.0 91.3M23.9 79.7L38.0 91.3M80.2 70.1L68.7 89.3M80.2 70.1L92.2 45.4M7.8 54.6L11.9 50.7M23.9 79.7L7.8 54.6M30.5 73.4L38.0 91.3M30.5 73.4L11.9 50.7M19.8 29.9L7.8 54.6M80.2 70.1L56.6 60.3M30.5 73.4L56.6 60.3M56.6 60.3L54.1 29.5M76.1 20.3L92.2 45.4M76.1 20.3L54.1 29.5M26.4 23.6L11.9 50.7M26.4 23.6L54.1 29.5M62.0 8.7L31.3 10.7M19.8 29.9L31.3 10.7M76.1 20.3L62.0 8.7M26.4 23.6L31.3 10.7\"/></svg>"
@@ -1055,7 +1277,24 @@ window.MODELS = {
   "body": {
    "src": "models/icosa/body.glb",
    "hotspots": [],
-   "extra": false
+   "extra": false,
+   "dims": true,
+   "view": {
+    "target": [
+     0.0,
+     0.0907,
+     -0.0
+    ],
+    "radius": 0.1374
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.0907,
+     -0.0
+    ],
+    "radius": 0.2775
+   }
   },
   "net": {
    "frames": [
@@ -1074,6 +1313,14 @@ window.MODELS = {
      -0.0285
     ],
     "radius": 0.3655
+   },
+   "viewInfo": {
+    "target": [
+     0.1356,
+     0.1324,
+     -0.0285
+    ],
+    "radius": 0.5283
    }
   },
   "thumb": "<svg viewBox=\"0 0 100 100\" aria-hidden=\"true\"><path class=\"h\" d=\"M63.1 71.7L23.8 81.2M63.1 71.7L63.1 90.7M63.1 71.7L28.8 42.0M23.8 81.2L28.8 42.0M63.1 71.7L92.4 57.4M63.1 71.7L71.2 27.3M71.2 27.3L92.4 57.4M71.2 27.3L28.8 42.0M7.6 42.6L28.8 42.0M28.8 42.0L36.9 9.3M71.2 27.3L76.2 18.8M71.2 27.3L36.9 9.3\"/><path class=\"v\" d=\"M23.8 81.2L63.1 90.7M63.1 90.7L92.4 57.4M23.8 81.2L28.8 72.7M63.1 90.7L28.8 72.7M23.8 81.2L7.6 42.6M7.6 42.6L28.8 72.7M63.1 90.7L71.2 58.0M71.2 58.0L92.4 57.4M71.2 58.0L28.8 72.7M7.6 42.6L36.9 9.3M7.6 42.6L36.9 28.3M28.8 72.7L36.9 28.3M36.9 28.3L36.9 9.3M71.2 58.0L76.2 18.8M92.4 57.4L76.2 18.8M71.2 58.0L36.9 28.3M36.9 28.3L76.2 18.8M76.2 18.8L36.9 9.3\"/></svg>"
@@ -1107,7 +1354,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     -0.06,
+     0.1,
+     0.0205
+    ],
+    "radius": 0.1748
+   },
+   "viewInfo": {
+    "target": [
+     0.08,
+     0.1,
+     0.0205
+    ],
+    "radius": 0.3095
+   }
   },
   "net": {
    "frames": [
@@ -1126,6 +1390,14 @@ window.MODELS = {
      0.1687
     ],
     "radius": 0.3155
+   },
+   "viewInfo": {
+    "target": [
+     0.1654,
+     0.1556,
+     0.1687
+    ],
+    "radius": 0.4996
    }
   },
   "sections": [
@@ -1191,6 +1463,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1281
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.25
     }
    },
    {
@@ -1255,6 +1535,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1281
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.25
     }
    }
   ],
@@ -1289,7 +1577,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     -0.041,
+     0.1,
+     0.0205
+    ],
+    "radius": 0.1854
+   },
+   "viewInfo": {
+    "target": [
+     0.099,
+     0.1,
+     0.0205
+    ],
+    "radius": 0.3388
+   }
   },
   "net": {
    "frames": [
@@ -1308,6 +1613,14 @@ window.MODELS = {
      0.1041
     ],
     "radius": 0.2826
+   },
+   "viewInfo": {
+    "target": [
+     0.1667,
+     0.1091,
+     0.1041
+    ],
+    "radius": 0.4135
    }
   },
   "sections": [
@@ -1373,6 +1686,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1345
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2618
     }
    },
    {
@@ -1430,6 +1751,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1345
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2618
     }
    }
   ],
@@ -1456,7 +1785,24 @@ window.MODELS = {
      ]
     }
    ],
-   "extra": true
+   "extra": true,
+   "dims": true,
+   "view": {
+    "target": [
+     0.0,
+     0.1,
+     0.0209
+    ],
+    "radius": 0.1277
+   },
+   "viewInfo": {
+    "target": [
+     0.14,
+     0.1,
+     0.0209
+    ],
+    "radius": 0.2813
+   }
   },
   "sections": [
    {
@@ -1521,6 +1867,14 @@ window.MODELS = {
       -0.0
      ],
      "radius": 0.1
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2737
     }
    }
   ],
@@ -1549,6 +1903,14 @@ window.MODELS = {
      ],
      "radius": 0.2539
     },
+    "viewInfo": {
+     "target": [
+      0.205,
+      0.1,
+      -0.065
+     ],
+     "radius": 0.3609
+    },
     "slider": "Раздвинуть"
    },
    {
@@ -1556,14 +1918,46 @@ window.MODELS = {
     "title": "Конус = ⅓ цилиндра",
     "frames": [
      "models/volumes/cone_cyl.glb"
-    ]
+    ],
+    "view": {
+     "target": [
+      0.0,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.151
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2546
+    }
    },
    {
     "id": "sphere",
     "title": "Шар = ⅔ цилиндра",
     "frames": [
      "models/volumes/sphere_cyl.glb"
-    ]
+    ],
+    "view": {
+     "target": [
+      0.0,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.1732
+    },
+    "viewInfo": {
+     "target": [
+      0.14,
+      0.1,
+      -0.0
+     ],
+     "radius": 0.2786
+    }
    }
   ]
  }
