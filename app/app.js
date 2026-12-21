@@ -113,14 +113,17 @@ function setFrame(k, fresh) {
 }
 
 // С табличкой камера отъезжает, чтобы в кадр попали и тело, и табличка.
-function viewOf(set) { return (S.look.info && set.viewInfo) || set.view || null; }
+// Подписи и табличка доходят до края кадра, поэтому с ними камера не подходит так близко (wide).
+function viewOf(set) {
+  return S.look.info && set.viewInfo ? { ...set.viewInfo, wide: true } : set.view || null;
+}
 
 // ---------- просмотр ----------
 function attr(name, value) { mv.setAttribute(name, value); }
 
 function showModel(src, view, fresh) {
   if (view) {
-    const r = view.radius / Math.sin(Math.PI / 12) * 0.85;
+    const r = view.radius / Math.sin(Math.PI / 12) * (view.wide ? 1 : 0.85);
     attr('field-of-view', '30deg');
     attr('camera-target', view.target.map(v => v + 'm').join(' '));
     attr('min-camera-orbit', `auto auto ${(r * 0.35).toFixed(3)}m`);
