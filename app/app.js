@@ -21,7 +21,7 @@ const VOL = {
 };
 
 const S = { id: null, mode: 'body', fam: 0, frame: 0, src: '', tab: store.get('tab', 'theory'), timer: null, xr: false,
-  look: { labels: true, edges: true, transp: true, extra: false, dims: true, info: true } };
+  look: { labels: true, edges: true, transp: true, extra: false, dims: true, info: true, axes: true, ftransp: false } };
 
 // ---------- каталог ----------
 function renderCatalog() {
@@ -40,7 +40,9 @@ function modesFor(id) {
   return [{ key: 'body', label: 'Тело' }].concat(m.net ? [{ key: 'net', label: 'Развёртка' }] : [], m.sections ? [{ key: 'sections', label: 'Сечения' }] : []);
 }
 
-function select(id) {
+// Адрес вида #formula?c=torus: до «?» — раздел, после — настройки раздела.
+function select(raw) {
+  let [id, query] = String(raw).split('?');
   if (!C.bodies[id]) id = 'cube';
   stop();
   S.id = id;
@@ -49,9 +51,18 @@ function select(id) {
   $('lead').textContent = b.lead;
   document.title = `${b.name} — ARgeometry`;
   renderCatalog();
-  const modes = modesFor(id);
-  $('modes').innerHTML = modes.map(m => `<button role="tab" type="button" data-mode="${m.key}">${esc(m.label)}</button>`).join('');
-  setMode(modes[0].key);
+  if (M[id].custom) {                       // «Формула → фигура»: модель строится в браузере (formula-ui.js)
+    $('modes').innerHTML = '';
+    $('scrub').hidden = true;
+    S.mode = 'formula';
+    renderToggles();
+    window.FORMULA.open(query);
+  } else {
+    window.FORMULA?.close();
+    const modes = modesFor(id);
+    $('modes').innerHTML = modes.map(m => `<button role="tab" type="button" data-mode="${m.key}">${esc(m.label)}</button>`).join('');
+    setMode(modes[0].key);
+  }
   renderPanel();
   const card = document.querySelector('.card[aria-current]'), cat = $('catalog');
   if (card && cat.scrollWidth > cat.clientWidth) cat.scrollTo({ left: card.offsetLeft - cat.offsetLeft - 16 });
@@ -123,7 +134,10 @@ function attr(name, value) { mv.setAttribute(name, value); }
 
 function showModel(src, view, fresh) {
   if (view) {
-    const r = view.radius / Math.sin(Math.PI / 12) * (view.wide ? 1 : 0.85);
+    // угол обзора 30° задан по вертикали; в узком (портретном) окне по горизонтали он меньше
+    const asp = mv.clientWidth / Math.max(1, mv.clientHeight);
+    const half = Math.atan(Math.tan(Math.PI / 12) * Math.min(1, asp));
+    const r = view.radius / Math.sin(half) * (view.wide ? 1 : 0.85);
     attr('field-of-view', '30deg');
     attr('camera-target', view.target.map(v => v + 'm').join(' '));
     attr('min-camera-orbit', `auto auto ${(r * 0.35).toFixed(3)}m`);
@@ -159,7 +173,7 @@ function renderHotspots() {
 
 function renderToggles() {
   const m = M[S.id], b = C.bodies[S.id];
-  const items = S.mode !== 'body' ? [['info', 'Табличка']] : [
+  const items = S.mode === 'formula' ? [['info', 'Табличка'], ['axes', 'Оси'], ['ftransp', 'Прозрачность']] : S.mode !== 'body' ? [['info', 'Табличка']] : [
     ...(m.body.hotspots?.length ? [['labels', 'Подписи']] : []),
     ...(m.body.dims ? [['dims', 'Размеры']] : []),
     ['info', 'Табличка'],
@@ -193,7 +207,11 @@ function applyLook(forAR) {
     else if (mat.name === 'info') setCard(mat, S.look.info);
     else if (mat.name === 'dimtext') setCard(mat, S.look.dims);
     else if (mat.name === 'dims') setAlpha(mat, S.look.dims ? 1 : 0);
-    else if (S.mode !== 'body') continue;
+    else if (S.mode === 'formula') {
+      if (mat.name.startsWith('axis')) setAlpha(mat, S.look.axes ? 1 : 0);
+      else if (mat.name === 'axestext') setCard(mat, S.look.axes);
+      else if (mat.name === 'body') setAlpha(mat, S.look.ftransp ? 0.55 : 1);
+    } else if (S.mode !== 'body') continue;
     else if (mat.name === 'edges') setAlpha(mat, S.look.edges ? 1 : 0);
     else if (mat.name === 'extra') setAlpha(mat, S.look.extra ? 1 : 0);
     else if (mat.name === 'body') setAlpha(mat, S.look.transp ? 0.5 : 1);
@@ -204,7 +222,9 @@ function updateAR() {
   const ok = !!mv.canActivateAR;
   $('arBtn').hidden = !ok;
   $('arNote').textContent = ok
-    ? `В AR модель стоит в натуральную величину: ${C.bodies[S.id].dims}. ${S.look.info ? 'Перед ней лежит табличка с формулами.' : ''}`
+    ? `В AR модель стоит в натуральную величину: ${C.bodies[S.id].dims}. ${S.look.info ? 'Рядом стоит табличка с формулами.' : ''}`
+    : S.mode === 'formula'
+    ? 'AR для фигур по формуле работает в Chrome на Android с ARCore: откройте сайт по прямой ссылке и нажмите «Смотреть в AR». Здесь фигуру можно вращать мышью или пальцем.'
     : 'AR открывается на телефоне: откройте приложение по прямой ссылке в Safari на iPhone или в Chrome на Android и нажмите «Смотреть в AR». Здесь модель можно вращать мышью или пальцем.';
 }
 
@@ -239,7 +259,9 @@ function renderPanel() {
   for (const btn of document.querySelectorAll('.tabs button')) btn.setAttribute('aria-selected', btn.dataset.tab === S.tab);
   const b = C.bodies[S.id];
   let h = '';
-  if (S.tab === 'theory') {
+  if (b.render && S.tab !== 'quiz') {     // у конструктора своя теория и расчёт
+    h = b.render(S.tab);
+  } else if (S.tab === 'theory') {
     h += `<p>${esc(b.def)}</p>`;
     if (b.vef) {
       const [v, e, f] = b.vef;
@@ -260,7 +282,7 @@ function renderPanel() {
       '<div class="result" id="qres" hidden></div>';
   }
   $('panel').innerHTML = h;
-  if (S.tab === 'calc') updateCalc();
+  if (S.tab === 'calc' && !b.render) updateCalc();
 }
 
 function updateCalc() {
@@ -309,7 +331,8 @@ $('toggles').addEventListener('change', e => {
   if (!k) return;
   S.look[k] = e.target.checked;
   if (k === 'info') {                       // табличка меняет кадр
-    if (S.mode === 'body') showModel(S.src, viewOf(M[S.id].body), true);
+    if (S.mode === 'formula') window.FORMULA.reframe();
+    else if (S.mode === 'body') showModel(S.src, viewOf(M[S.id].body), true);
     else setFrame(S.frame, true);
   }
   applyLook(false);
@@ -347,6 +370,7 @@ addEventListener('hashchange', () => select(location.hash.slice(1)));
 addEventListener('claude:export', e => e.detail.setRows?.('#panel', C.groups.flatMap(g => g.items.map(id => ({
   'Раздел': g.title, 'Тело': C.bodies[id].name, 'Формулы': C.bodies[id].formulas.map(f => f.join(': ')).join('; ') })))));
 
+window.ARGEO = { S, showModel, renderPanel, updateAR };
 updateAR();
 select(location.hash.slice(1) || 'cube');
 }
