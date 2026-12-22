@@ -62,11 +62,10 @@
   "providers": [
     {
       "name": "gemini",
-      "api": "interactions",
+      "api": "generateContent",
       "models": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
-      "headers": { "Api-Revision": "2026-05-20" },
-      "extra": { "generation_config": { "thinking_level": "low" } },
-      "byMode": { "page": { "generation_config": { "thinking_level": "medium" } } },
+      "extra": { "generationConfig": { "responseMimeType": "application/json", "thinkingConfig": { "thinkingLevel": "low" } } },
+      "byMode": { "page": { "generationConfig": { "thinkingConfig": { "thinkingLevel": "medium" } } } },
       "timeout": { "strip": 9000, "page": 30000 }
     },
     {
