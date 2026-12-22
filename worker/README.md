@@ -2,7 +2,7 @@
 
 `ai-worker.js` — Cloudflare Worker. Сканер присылает ему кадр, он спрашивает Gemini, а если тот занят или не ответил — Groq, и возвращает JSON: какое тело и какие числа задачи. Ключи хранятся только в секретах воркера; в коде, репозитории и браузере их нет.
 
-Подсказки для ИИ, список тел и модели сервер берёт с сайта: `app/ai-config.json` (обновляет раз в 5 минут). Поменять модель или подсказку — значит поправить этот файл и выложить сайт; сервер трогать не нужно.
+Подсказки для ИИ, список тел и модели сервер берёт с сайта: `app/ai-config.json` (обновляет раз в минуту). Поменять модель или подсказку — значит поправить этот файл и выложить сайт; сервер трогать не нужно.
 
 ## Запуск (один раз, в браузере, без установки программ)
 
@@ -10,8 +10,9 @@
 2. **Workers & Pages → Create → Worker**, имя `argeometry-ai`, **Deploy**.
 3. **Edit code**: сотрите пример, вставьте весь `ai-worker.js`, **Deploy**.
 4. **Settings → Variables and Secrets → Add**, тип **Secret**:
-   - `GEMINI_KEY` — ключ из [Google AI Studio](https://aistudio.google.com/apikey);
-   - `GROQ_KEY` — ключ из [консоли Groq](https://console.groq.com/keys).
+   - `gemini` — ключ из [Google AI Studio](https://aistudio.google.com/apikey);
+   - `groq` — ключ из [консоли Groq](https://console.groq.com/keys).
+   Имена `GEMINI_KEY` и `GROQ_KEY` тоже подходят.
    Достаточно и одного ключа: сервер спрашивает только тех, чей ключ задан.
 5. Адрес воркера (вида `https://argeometry-ai.<аккаунт>.workers.dev`) впишите в `SERVER` в `app/ai.js`.
 

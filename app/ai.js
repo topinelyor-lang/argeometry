@@ -9,7 +9,7 @@ const TB = () => window.TEXTBOOK;
 
 // Адрес сервера ИИ (его даёт Cloudflare после деплоя, вида https://….workers.dev). Пусто — ИИ выключен.
 // Для проверки другого сервера на своём телефоне: localStorage['argeometry-ai'] = адрес, или 'off', чтобы выключить ИИ.
-const SERVER = '';
+const SERVER = 'https://argeometry-ai.elyorbaxtiyorovgithub.workers.dev/';
 const ENDPOINT = (() => { try { const v = localStorage.getItem('argeometry-ai'); return v == null ? SERVER : v === 'off' ? '' : v; } catch { return SERVER; } })();
 
 // Тела, которые ИИ может назвать (те же ключи, что в ai-config.json).
@@ -64,10 +64,26 @@ function quants(q) {
   const out = { c: {} };
   if (!q || typeof q !== 'object') return out;
   for (const k of ['edge', 'side', 'h', 'l', 'r', 'D']) { const v = num(q[k]); if (v != null) out[k] = v; }
+  // ИИ иногда пишет привычные буквы: a — сторона основания (у куба — ребро), R — радиус, d — диаметр.
+  if (out.side == null && out.edge == null && num(q.a) != null) out.side = num(q.a);
+  if (out.r == null && num(q.R) != null) out.r = num(q.R);
+  if (out.D == null && num(q.d) != null) out.D = num(q.d);
   const pair = (v, n) => Array.isArray(v) && v.length === n && v.every(x => num(x) != null) ? v.map(num) : null;
   const RR = pair(q.RR, 2), abc = pair(q.abc, 3);
   if (RR) out.RR = RR[0] >= RR[1] ? RR : [RR[1], RR[0]];
   if (abc) out.abc = abc;
+  return out;
+}
+
+// Числа задачи принимаем, только если они есть в той строке, которую ИИ прочитал. В рамку попадают и соседние
+// строки, и ИИ бывает, что берёт числа из задачи ниже: тогда у формулы «S = 4πR²» оказался бы чужой радиус.
+function ownNumbers(q, read) {
+  const seen = new Set((read.match(/\d+(?:[.,]\d+)?/g) || []).map(x => parseFloat(x.replace(',', '.'))));
+  const out = { c: {} };
+  for (const [k, v] of Object.entries(q)) {
+    if (k === 'c') continue;
+    if (Array.isArray(v) ? v.every(x => seen.has(x)) : seen.has(v)) out[k] = v;
+  }
   return out;
 }
 
@@ -76,9 +92,12 @@ function toHit(o, y = 0.5) {
   if (!o || typeof o !== 'object' || !KEYS.has(o.key)) return null;
   const b = TB().byKey[o.key];
   if (!b) return null;
-  const pr = TB().params(o.key, quants(o.q));
-  const read = String(o.read ?? '').replace(/\s+/g, ' ').trim().slice(0, 160);
-  const task = o.task != null && /^\d{1,4}[а-я]?$/i.test(String(o.task).trim()) ? String(o.task).trim() : '';
+  const full = String(o.read ?? '').replace(/\s+/g, ' ').trim();
+  const pr = TB().params(o.key, ownNumbers(quants(o.q), full));
+  const read = full.slice(0, 160);
+  // Номер задачи — только если он есть в прочитанной строке, а не в соседней.
+  const t = o.task != null ? String(o.task).trim() : '';
+  const task = /^\d{1,4}[а-я]?$/i.test(t) && new RegExp(`(^|[^\\d])${t}([^\\d]|$)`, 'i').test(full) ? t : '';
   const pos = Number.isFinite(+o.y) ? Math.min(1, Math.max(0, +o.y)) : y;
   return { key: o.key, name: b.name, p: pr?.p, note: pr?.note || '', task, ev: new Set([`ИИ прочитал «${read}»`]), pos, fpos: pos, read };
 }

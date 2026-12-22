@@ -155,9 +155,18 @@ async function aiSnap() {
   const mx = Math.round(r.w * 0.02), my = Math.round(r.h * 0.2);
   const x = Math.max(0, r.x - mx), y = Math.max(0, r.y - my);
   const w = Math.min(vid.videoWidth - x, r.w + 2 * mx), h = Math.min(vid.videoHeight - y, r.h + 2 * my);
+  // По бокам — красные стрелки на середину рамки: в полосу попадают и соседние строки, и без меток ИИ читает
+  // самую заметную из них (жирную задачу ниже), а не ту, на которую навели.
+  const k = Math.max(8, Math.min(18, Math.round(h * 0.12)));
   const cv = document.createElement('canvas');
-  cv.width = w; cv.height = h;
-  cv.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h);
+  cv.width = w + 2 * k; cv.height = h;
+  const g = cv.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, h);
+  g.drawImage(vid, x, y, w, h, k, 0, w, h);
+  const cy = r.y - y + r.h / 2;
+  g.fillStyle = '#e0201b';
+  g.beginPath(); g.moveTo(1, cy - k * 0.8); g.lineTo(k - 1, cy); g.lineTo(1, cy + k * 0.8); g.fill();
+  g.beginPath(); g.moveTo(cv.width - 1, cy - k * 0.8); g.lineTo(cv.width - k + 1, cy); g.lineTo(cv.width - 1, cy + k * 0.8); g.fill();
   Object.assign(L, { aiBusy: true, aiAt: Date.now(), sent: L.thumb && L.thumb.slice() });
   const seq = L.seq, ctl = L.aiCtl = new AbortController();
   $('liveAim').classList.add('busy');
