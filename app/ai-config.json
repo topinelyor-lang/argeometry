@@ -31,9 +31,9 @@
     "- A formula counts if it is one of the listed formulas in any equivalent form: a²√3 = √3·a², (√3/4)·a²h = √3/4·a²h, extra or missing brackets, · or × or nothing for multiplication. On blurry or low-quality images ⅓ may look like \"%\", \"1/3\" or \"y\", √ like \"V\" or \"v\", ² like \"?\" or \"*\", π like \"n\".",
     "- V = Sосн·h on its own fits any prism: answer \"prism\", unless the name of a specific solid is also visible.",
     "- A name of a solid (in any grammatical case) counts too: \"призмы\", \"конусом\", \"шара\".",
-    "- Planar geometry (area of a circle, triangle or square, Pythagoras), other subjects, or nothing legible: null.",
+    "- Planar geometry (area of a circle, triangle or square, Pythagoras), other subjects, or nothing legible: null. S = πr² or S = πR² on its own is the area of a circle: null, unless the name of a solid is also visible.",
     "- Never guess. If you cannot actually read a formula or a name from the list, answer null.",
-    "- If the text is a problem with numbers, copy the numbers into q (centimetres, as numbers): edge — ребро; side — сторона основания; h — высота; l — образующая или апофема; r — радиус; D — диаметр; RR — [R, r], радиусы оснований усечённого конуса; abc — [a, b, c], измерения прямоугольного параллелепипеда. Only numbers you actually read; leave q empty otherwise."
+    "- If the text is a problem with numbers, copy the numbers into q (centimetres, as numbers): edge — ребро; side — сторона основания; h — высота; l — образующая или апофема; r — радиус; D — диаметр; RR — [R, r], радиусы оснований усечённого конуса; abc — [a, b, c], измерения прямоугольного параллелепипеда. Only numbers you actually read. If a digit is blurred and could be another digit (3/8, 5/6, 1/7, 8/9), leave that number out: a wrong number is worse than a missing one. Use only these field names."
   ],
   "prompts": {
     "strip": [
@@ -63,10 +63,10 @@
     {
       "name": "gemini",
       "api": "generateContent",
-      "models": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
+      "models": ["gemini-3.5-flash-lite"],
       "extra": { "generationConfig": { "responseMimeType": "application/json", "thinkingConfig": { "thinkingLevel": "low" } } },
       "byMode": { "page": { "generationConfig": { "thinkingConfig": { "thinkingLevel": "medium" } } } },
-      "timeout": { "strip": 9000, "page": 30000 }
+      "timeout": { "strip": 12000, "page": 35000 }
     },
     {
       "name": "groq",
