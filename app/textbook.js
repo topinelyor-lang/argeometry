@@ -276,24 +276,34 @@ function prepare(bmp, { long, bin }) {
 }
 
 // ---------- Tesseract ----------
-const T = { worker: null, loading: null, onProgress: null, seq: 0, img: null, psm: '6' };
+const T = { workers: [], loading: [], psm: [], onProgress: null, seq: 0, img: null };
 function loadScript(src) {
   return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => fail(new Error('script')); document.head.append(s); });
 }
-function getWorker() {
-  if (T.worker) return Promise.resolve(T.worker);
-  T.loading ||= (async () => {
+// Распознавателей может быть два: живой сканер читает две подготовки одного кадра одновременно, каждую своим.
+function getWorker(i = 0) {
+  if (T.workers[i]) return Promise.resolve(T.workers[i]);
+  if (T.loading[i]) return T.loading[i];
+  const p = T.loading[i] = (async () => {
     if (!window.Tesseract) await loadScript(TESS);
-    T.worker = await window.Tesseract.createWorker(['rus', 'eng'], 1, { logger: m => T.onProgress?.(m) });
-    return T.worker;
-  })().catch(e => { T.loading = null; throw e; });
-  return T.loading;
+    const w = await window.Tesseract.createWorker(['rus', 'eng'], 1, i ? {} : { logger: m => T.onProgress?.(m) });
+    if (T.loading[i] !== p) { w.terminate(); throw new Error('dropped'); }   // пока загружался, сканер закрыли
+    T.psm[i] = '6';
+    return (T.workers[i] = w);
+  })().catch(e => { if (T.loading[i] === p) T.loading[i] = null; throw e; });
+  return p;
+}
+// Второй распознаватель нужен только живому сканеру: закрыли его — освобождаем память телефона.
+function dropWorker(i) {
+  const p = T.loading[i];
+  T.workers[i] = T.loading[i] = null;
+  p?.then(w => w.terminate(), () => {});
 }
 // Режим разбора страницы Tesseract: у Tesseract.js по умолчанию 6 (один блок текста). На наших снимках он читает лучше,
 // чем автоматический 3: тот теряет куски страницы с колонками. Оставлен параметр, чтобы сравнивать режимы.
-async function read(image, psm) {
-  const worker = await getWorker();
-  if (T.psm !== psm) { await worker.setParameters({ tessedit_pageseg_mode: psm }); T.psm = psm; }
+async function read(image, psm, i = 0) {
+  const worker = await getWorker(i);
+  if (T.psm[i] !== psm) { await worker.setParameters({ tessedit_pageseg_mode: psm }); T.psm[i] = psm; }
   return worker.recognize(image);
 }
 
@@ -382,6 +392,6 @@ $('bookHits').addEventListener('click', e => { const b = e.target.closest('[data
 $('bookClose').addEventListener('click', () => $('book').close());
 $('book').addEventListener('close', () => { T.seq++; });
 
-window.TEXTBOOK = { open, scan, analyze, flat, targets, go, read, prepare, getWorker, paramText, byKey, fam,
+window.TEXTBOOK = { open, scan, analyze, flat, targets, go, read, prepare, getWorker, dropWorker, paramText, byKey, fam,
   set onProgress(fn) { T.onProgress = fn; } };
 }

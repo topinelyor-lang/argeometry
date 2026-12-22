@@ -10,7 +10,8 @@ const fmt = v => window.FORMULA_CORE.fmt(v, 2);
 const vid = $('liveVid'), mv = $('liveMv'), marks = $('liveMarks');
 
 const L = { on: false, stream: null, track: null, busy: false, timer: 0, frame: 0, ready: false, xr: false, prev: null,
-  shown: null, shownId: '', cand: '', candN: 0, seenAt: 0, seq: 0, blob: null, torch: false, fade: 0 };
+  shown: null, shownId: '', cand: '', candN: 0, seenAt: 0, seq: 0, blob: null, torch: false, fade: 0,
+  pair: false, pairTried: false, motion: 0, thumb: null, watch: 0, movingSince: 0 };
 
 function say(msg) { $('liveMsg').textContent = msg; }
 const HINT = 'Наведите рамку на формулу, название тела или задачу';
@@ -27,6 +28,8 @@ async function camera() {
   if (!L.on) { stopCamera(); return false; }
   vid.srcObject = L.stream;
   await vid.play().catch(() => {});
+  L.thumb = null; L.motion = 0;
+  watch(++L.watch);
   L.track = L.stream.getVideoTracks()[0];
   const caps = L.track.getCapabilities?.() || {};
   if (caps.focusMode?.includes('continuous')) L.track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(() => {});
@@ -49,6 +52,28 @@ function aimInVideo() {
   return { x: Math.round(x), y: Math.round(y), w: Math.round(w), h: Math.round(h), ar };
 }
 
+// Следим за движением камеры по крошечной копии рамки, кадр за кадром. Пока телефон переводят на другую строку,
+// кадры смазаны, и распознавать их — только терять время. Дрожание руки соседние кадры почти не меняет:
+// на тестах разница около 1 из 255, а сдвиг на строку — 10–16.
+const TH = document.createElement('canvas'); TH.width = 64; TH.height = 16;
+const thg = TH.getContext('2d', { willReadFrequently: true });
+const MOVING = 5;
+function watch(id) {
+  if (!L.on || id !== L.watch) return;
+  if (!document.hidden && !L.xr && vid.readyState >= 2 && vid.videoWidth) {
+    const r = aimInVideo();
+    if (r.w >= 40 && r.h >= 20) {
+      thg.drawImage(vid, r.x, r.y, r.w, r.h, 0, 0, 64, 16);
+      const p = thg.getImageData(0, 0, 64, 16).data, y = new Uint8Array(1024);
+      let d = 0;
+      for (let i = 0; i < 1024; i++) { y[i] = (77 * p[4 * i] + 150 * p[4 * i + 1] + 29 * p[4 * i + 2]) >> 8; if (L.thumb) d += Math.abs(y[i] - L.thumb[i]); }
+      L.motion = L.thumb ? d / 1024 : 0;
+      L.thumb = y;
+    }
+  }
+  if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(() => watch(id)); else requestAnimationFrame(() => watch(id));
+}
+
 // ---------- чтение кадров ----------
 async function loop() {
   clearTimeout(L.timer);
@@ -56,36 +81,59 @@ async function loop() {
   if (document.hidden || L.xr || !L.stream || vid.readyState < 2 || !vid.videoWidth) { L.timer = setTimeout(loop, 300); return; }
   L.busy = true;
   const seq = L.seq;
+  let wait = 0;
   try {
     if (!L.ready) {
       say('Загружаю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.');
-      await TB.getWorker();
+      await TB.getWorker(0);
       L.ready = true;
       if (!L.shown) say(HINT);
     }
+    // Второй распознаватель: не загрузился (например, телефону не хватило памяти) — читаем одним, как раньше.
+    if (!L.pairTried) { L.pairTried = true; TB.getWorker(1).then(() => { if (L.on) L.pair = true; }, () => {}); }
+    // Камеру как раз переводят — ждём, пока она остановится, но не дольше 0,6 с: вдруг это просто сильно дрожит рука.
+    if (L.motion > MOVING) {
+      L.movingSince ||= Date.now();
+      if (Date.now() - L.movingSince < 600) { wait = 30; return; }
+    }
+    L.movingSince = 0;
     const r = aimInVideo();
     if (r.w < 40 || r.h < 20) return;
     const bmp = await createImageBitmap(vid, r.x, r.y, r.w, r.h);
-    // Кадры по очереди готовим двумя способами, как два прохода фото: что пропустит один, найдёт другой.
-    const img = TB.prepare(bmp, { long: Math.min(1600, 2 * Math.max(r.w, r.h)), bin: L.frame++ % 2 === 1 });
-    bmp.close?.();
-    const { data } = await TB.read(img, '6');
+    const long = Math.min(1600, 2 * Math.max(r.w, r.h));
+    let img, datas;
+    if (L.pair) {
+      // Кадр готовим двумя способами, как два прохода фото: что пропустит один, найдёт другой.
+      // Оба читаются одновременно, каждый своим распознавателем, — вдвое быстрее, чем по очереди.
+      img = TB.prepare(bmp, { long, bin: false });
+      const bin = TB.prepare(bmp, { long, bin: true });
+      bmp.close?.();
+      datas = (await Promise.all([TB.read(img, '6', 0), TB.read(bin, '6', 1)])).map(x => x.data);
+    } else {
+      // Один распознаватель: те же два способа подготовки по очереди, на соседних кадрах.
+      img = TB.prepare(bmp, { long, bin: L.frame++ % 2 === 1 });
+      bmp.close?.();
+      datas = [(await TB.read(img, '6')).data];
+    }
     if (!L.on || seq !== L.seq) return;
-    handle(data, img, r.ar);
+    handle(datas, img, r.ar);
   } catch (e) {
+    if (!L.on || seq !== L.seq) return;
     console.error(e);
-    if (L.on && !L.ready) say(navigator.onLine ? 'Не получилось запустить распознаватель. Закройте сканер и попробуйте ещё раз.' : 'Для первого запуска нужен интернет: распознаватель ещё не скачан.');
+    if (L.pair) { L.pair = false; TB.dropWorker(1); }    // со вторым что-то не так — дальше одним
+    else if (!L.ready) say(navigator.onLine ? 'Не получилось запустить распознаватель. Закройте сканер и попробуйте ещё раз.' : 'Для первого запуска нужен интернет: распознаватель ещё не скачан.');
   } finally {
     L.busy = false;
-    if (L.on) L.timer = setTimeout(loop, 120);
+    if (L.on) L.timer = setTimeout(loop, wait);    // распознаватель освободился — сразу следующий кадр
+    else TB.dropWorker(1);                          // сканер закрыли, пока читался кадр, — теперь второй не занят
   }
 }
 
 const hasFormula = h => [...h.ev].some(e => e.startsWith('формула'));
 // Где по высоте рамки названо тело или стоит его формула: каждую строку разбираем отдельно (0 — верх рамки, 1 — низ).
-function rows(data, img) {
+function rows(datas, img) {
   const at = {};
-  for (const line of data.lines || []) {
+  for (const line of datas.flatMap(d => d.lines || [])) {
     const y = (line.bbox.y0 + line.bbox.y1) / 2 / img.height;
     for (const h of TB.analyze([{ text: line.text, words: [] }])) (at[TB.fam(h.key)] ||= []).push(y);
   }
@@ -99,22 +147,29 @@ function pick(hits, at) {
   return hits.slice().sort((a, b) => score(a) - score(b))[0] || null;
 }
 
-function handle(data, img, ar) {
-  // Соседние кадры подготовлены по-разному, поэтому читаем их вместе, как два прохода фото: «3 смибсм» в одном
-  // и «3 см и 6 см» в другом дают числа. Но берём только то, что есть в текущем кадре, — камера могла сдвинуться.
-  const cur = { text: data.text, words: data.words, at: Date.now() };
-  const now = TB.analyze([cur]), fams = new Set(now.map(h => TB.fam(h.key)));
-  const both = L.prev && cur.at - L.prev.at < 2500 ? TB.analyze([L.prev, cur]).filter(h => fams.has(TB.fam(h.key))) : now;
-  L.prev = cur;
-  const h = pick(both, rows(data, img));
-  drawMarks(data.words, h, img, ar);
+const idOf = h => h.key + JSON.stringify(h.p || {}) + (h.task || '');
+const passOf = d => ({ text: d.text, words: d.words });
+
+function handle(datas, img, ar) {
+  // Две подготовки кадра читаем вместе, как два прохода фото: «3 смибсм» в одной и «3 см и 6 см» в другой дают числа.
+  // С одним распознавателем это соседние кадры: берём только то, что есть в текущем, — камера могла сдвинуться.
+  let both;
+  if (datas.length > 1) both = TB.analyze(datas.map(passOf));
+  else {
+    const cur = { ...passOf(datas[0]), at: Date.now() };
+    const now = TB.analyze([cur]), fams = new Set(now.map(h => TB.fam(h.key)));
+    both = L.prev && cur.at - L.prev.at < 2500 ? TB.analyze([L.prev, cur]).filter(h => fams.has(TB.fam(h.key))) : now;
+    L.prev = cur;
+  }
+  const h = pick(both, rows(datas, img));
+  drawMarks(datas[0].words, h, img, ar);
   if (!h) {
     if (!L.shown) say(HINT);
     else if (Date.now() - L.seenAt > 4000) say('Наведите рамку на другую формулу или задачу — фигура сменится.');
     return;
   }
   L.seenAt = Date.now();
-  const id = h.key + JSON.stringify(h.p || {}) + (h.task || '');
+  const id = idOf(h);
   // Та же задача, но в этом кадре без чисел — это хуже прочитанный кадр, а не новая фигура.
   const same = L.shown && h.key === L.shown.key && (h.task || '') === (L.shown.task || '') && L.shown.p && !h.p;
   if (id === L.shownId || same) { L.cand = ''; L.candN = 0; return; }
@@ -123,11 +178,13 @@ function handle(data, img, ar) {
     if (h.task && h.task !== L.shown.task) { Object.assign(L, { shown: h, shownId: id }); label(h); }
     return;
   }
-  // Первую фигуру показываем сразу. Сменить её можно, если новое прочитано два кадра подряд, —
-  // одна ошибка распознавания не дёргает картинку. Если у той же фигуры появились числа — сразу.
+  // Первую фигуру показываем сразу. Сменить её можно, если новое прочитано дважды: два кадра подряд
+  // или обе подготовки одного кадра, каждая сама по себе, — одна ошибка распознавания не дёргает картинку.
+  // Если у той же фигуры появились числа — сразу.
   const better = L.shown && h.key === L.shown.key && h.p && !L.shown.p;
   if (L.cand === id) L.candN++; else { L.cand = id; L.candN = 1; }
-  if (!L.shown || better || L.candN >= 2) show(h, id);
+  const agree = datas.length > 1 && datas.every(d => { const one = pick(TB.analyze([passOf(d)]), rows([d], img)); return one && idOf(one) === id; });
+  if (!L.shown || better || L.candN >= 2 || agree) show(h, id);
 }
 
 // Подсветка прочитанного: все слова в рамке тонко, слова находки — жёлтым.
@@ -266,7 +323,7 @@ function details() {
 async function open() {
   if (L.on) return;
   if (!navigator.mediaDevices?.getUserMedia) { TB.open(); return; }
-  Object.assign(L, { on: true, shown: null, shownId: '', cand: '', candN: 0, prev: null });
+  Object.assign(L, { on: true, shown: null, shownId: '', cand: '', candN: 0, prev: null, pair: false, pairTried: false, movingSince: 0 });
   $('live').hidden = false;
   $('liveCard').hidden = true;
   mv.removeAttribute('src');
@@ -282,6 +339,10 @@ function close() {
   L.seq++;
   clearTimeout(L.timer);
   stopCamera();
+  L.pair = false;
+  // Остановленный посреди чтения распознаватель своё задание так и не завершит, поэтому, если кадр ещё читается,
+  // второй распознаватель отпускает сам цикл чтения, когда кадр дочитан.
+  if (!L.busy) TB.dropWorker(1);
   $('live').hidden = true;
   document.documentElement.classList.remove('live-on');
   marks.getContext('2d').clearRect(0, 0, marks.width, marks.height);
