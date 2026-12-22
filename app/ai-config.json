@@ -63,17 +63,18 @@
     {
       "name": "gemini",
       "api": "interactions",
-      "models": ["gemini-3.8-flash", "gemini-3.6-flash"],
+      "models": ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite"],
       "headers": { "Api-Revision": "2026-05-20" },
       "extra": { "generation_config": { "thinking_level": "low" } },
       "byMode": { "page": { "generation_config": { "thinking_level": "medium" } } },
-      "timeout": 20000
+      "timeout": { "strip": 9000, "page": 30000 }
     },
     {
       "name": "groq",
       "models": ["qwen/qwen3.8-27b"],
-      "extra": { "temperature": 0, "reasoning_format": "hidden" },
-      "timeout": 20000
+      "extra": { "temperature": 0, "reasoning_format": "hidden", "max_completion_tokens": 400 },
+      "byMode": { "page": { "max_completion_tokens": 900 } },
+      "timeout": { "strip": 10000, "page": 30000 }
     }
   ]
 }
