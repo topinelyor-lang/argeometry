@@ -363,6 +363,7 @@ async function scan(blob) {
   $('bookText').hidden = true;
   setBar(0.02);
   const texts = [];
+  if (await window.AI?.get() && await scanAI(blob, alive)) return;   // сервер ИИ недоступен — читаем сами, Tesseract'ом
   try {
     say('Готовлю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.');
     let pass = 0;
@@ -388,6 +389,29 @@ async function scan(blob) {
     console.error(e);
     say(navigator.onLine ? 'Не получилось распознать страницу. Попробуйте ещё раз.' : 'Для первого запуска нужен интернет: распознаватель ещё не скачан.');
   }
+}
+
+// Страницу читает ИИ на нашем сервере: одно фото — один запрос, ответ — список тел и задач в том же виде, что у Tesseract.
+// false — сервер недоступен, и страницу надо прочитать Tesseract'ом.
+async function scanAI(blob, alive) {
+  say('ИИ читает страницу… Обычно это 5–20 секунд.');
+  let v = 0.05;
+  const tick = setInterval(() => { if (alive()) setBar(v = Math.min(0.9, v + (0.9 - v) * 0.06)); }, 500);
+  try {
+    const { hits, read } = await window.AI.readPage(blob);
+    if (!alive()) return true;
+    showHits(hits, true);
+    $('bookText').hidden = !read;
+    $('bookText').querySelector('pre').textContent = read;
+    setBar(1);
+  } catch (e) {
+    if (!alive()) return true;
+    console.error(e);
+    const w = window.AI.why(e);
+    if (w.off) { setBar(0.02); return false; }
+    say(w.msg || 'Не получилось распознать страницу. Попробуйте ещё раз.');
+  } finally { clearInterval(tick); }
+  return true;
 }
 
 function showHits(hits, done) {
@@ -434,6 +458,6 @@ $('bookHits').addEventListener('click', e => { const b = e.target.closest('[data
 $('bookClose').addEventListener('click', () => $('book').close());
 $('book').addEventListener('close', () => { T.seq++; });
 
-window.TEXTBOOK = { open, scan, analyze, flat, targets, go, read, prepare, getWorker, dropWorker, paramText, byKey, fam,
+window.TEXTBOOK = { open, scan, analyze, flat, targets, go, read, prepare, getWorker, dropWorker, paramText, params, byKey, fam,
   set onProgress(fn) { T.onProgress = fn; } };
 }

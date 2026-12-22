@@ -1,0 +1,79 @@
+{
+  "about": "Настройки ИИ-сканера. Их читает сервер (worker/ai-worker.js) раз в 5 минут, поэтому подсказки и модели меняются без нового деплоя сервера. Ключей здесь нет и быть не должно: файл лежит на открытом сайте.",
+  "catalog": [
+    ["cube", "Куб", "V = a³; S = 6a²; d = a√3; |x| ≤ a и |y| ≤ a и |z| ≤ a"],
+    ["box", "Прямоугольный параллелепипед", "V = abc; S = 2(ab + bc + ac); d = √(a² + b² + c²)"],
+    ["slant", "Параллелепипед (наклонный)", "S = 2Sосн + Sбок"],
+    ["prism4", "Правильная четырёхугольная призма", "V = a²h; S = 2a² + 4ah; Sбок = 4ah"],
+    ["prism3", "Правильная треугольная призма", "V = (√3/4)·a²h; S = (√3/2)·a² + 3ah; Sбок = 3ah"],
+    ["prism", "Призма (любая)", "V = Sосн·h"],
+    ["pyramid", "Правильная четырёхугольная пирамида", "V = ⅓·a²h; l = √(h² + (a/2)²); S = a² + 2al; Sбок = 2al; V = ⅓·Sосн·h; S = Sосн + Sбок"],
+    ["pyr3", "Правильная треугольная пирамида", "V = (√3/12)·a²h; S = √3/4·a² + 3/2·a·√(h² + a²/12)"],
+    ["tetra", "Правильный тетраэдр", "V = a³√2/12; S = a²√3 (то же, что √3·a²); h = a√6/3"],
+    ["octa", "Правильный октаэдр", "V = a³√2/3; S = 2√3·a²; |x| + |y| + |z| ≤ a"],
+    ["dodeca", "Додекаэдр", "S = 3√(25 + 10√5)·a²; V = (15 + 7√5)/4·a³"],
+    ["icosa", "Икосаэдр", "S = 5√3·a²; V = 5(3 + √5)/12·a³"],
+    ["cylinder", "Цилиндр", "V = πr²h; Sбок = 2πrh; S = 2πr(r + h); x² + y² ≤ r² и |z| ≤ h/2"],
+    ["cone", "Конус", "V = ⅓·πr²h; l = √(r² + h²); Sбок = πrl; S = πr(r + l)"],
+    ["frustum", "Усечённый конус", "V = ⅓·πh(R² + Rr + r²)"],
+    ["sphere", "Шар (сфера)", "V = 4/3·πR³; S = 4πR²; x² + y² + z² = R² (или ≤ R²)"],
+    ["torus", "Тор", "V = 2π²Rr²; S = 4π²Rr; (√(x² + y²) − R)² + z² ≤ r²"],
+    ["ellipsoid", "Эллипсоид", "V = 4/3·πabc; x²/a² + y²/b² + z²/c² = 1"],
+    ["parab", "Параболоид", "z = x² + y² и похожие"],
+    ["hyper", "Гиперболоид", "x² + y² − z² = 1 и похожие"]
+  ],
+  "rules": [
+    "Solids (key — name: formulas):",
+    "{{LIST}}",
+    "",
+    "Rules:",
+    "- Answer only with a key from this list, or null.",
+    "- A formula counts if it is one of the listed formulas in any equivalent form: a²√3 = √3·a², (√3/4)·a²h = √3/4·a²h, extra or missing brackets, · or × or nothing for multiplication. On blurry or low-quality images ⅓ may look like \"%\", \"1/3\" or \"y\", √ like \"V\" or \"v\", ² like \"?\" or \"*\", π like \"n\".",
+    "- V = Sосн·h on its own fits any prism: answer \"prism\", unless the name of a specific solid is also visible.",
+    "- A name of a solid (in any grammatical case) counts too: \"призмы\", \"конусом\", \"шара\".",
+    "- Planar geometry (area of a circle, triangle or square, Pythagoras), other subjects, or nothing legible: null.",
+    "- Never guess. If you cannot actually read a formula or a name from the list, answer null.",
+    "- If the text is a problem with numbers, copy the numbers into q (centimetres, as numbers): edge — ребро; side — сторона основания; h — высота; l — образующая или апофема; r — радиус; D — диаметр; RR — [R, r], радиусы оснований усечённого конуса; abc — [a, b, c], измерения прямоугольного параллелепипеда. Only numbers you actually read; leave q empty otherwise."
+  ],
+  "prompts": {
+    "strip": [
+      "The image is a narrow strip cut from a phone camera that a student aims at a geometry textbook, a notebook or a screen. It may be blurry, dark, tilted, or white text on a dark background. The student aims the middle of the strip at ONE formula, name of a solid or problem. If several are visible, take the one nearest to the middle of the strip.",
+      "",
+      "Say which solid from the list it refers to.",
+      "",
+      "{{RULES}}",
+      "",
+      "Reply with only JSON, for example:",
+      "{\"read\": \"V = a³\", \"key\": \"cube\", \"task\": null, \"q\": {}}",
+      "\"read\" is what you read in the middle of the strip, as plain text; \"task\" is the problem number if one is visible."
+    ],
+    "page": [
+      "The image is a photo of a geometry textbook page, a notebook or a screen. It may be blurry, dark or tilted.",
+      "",
+      "Find every solid from the list that the page shows: by its formula, by its name, or as the subject of a numbered problem.",
+      "",
+      "{{RULES}}",
+      "",
+      "Reply with only JSON, for example:",
+      "{\"items\": [{\"read\": \"V = a³\", \"key\": \"cube\", \"task\": null, \"q\": {}, \"y\": 0.2}, {\"read\": \"512. Ребро куба 4 см…\", \"key\": \"cube\", \"task\": \"512\", \"q\": {\"edge\": 4}, \"y\": 0.6}]}",
+      "One item per formula, name or problem. \"y\" is how far down the page it is, 0 at the top and 1 at the bottom. No solids from the list: {\"items\": []}."
+    ]
+  },
+  "providers": [
+    {
+      "name": "gemini",
+      "api": "interactions",
+      "models": ["gemini-3.8-flash", "gemini-3.6-flash"],
+      "headers": { "Api-Revision": "2026-05-20" },
+      "extra": { "generation_config": { "thinking_level": "low" } },
+      "byMode": { "page": { "generation_config": { "thinking_level": "medium" } } },
+      "timeout": 20000
+    },
+    {
+      "name": "groq",
+      "models": ["qwen/qwen3.8-27b"],
+      "extra": { "temperature": 0, "reasoning_format": "hidden" },
+      "timeout": 20000
+    }
+  ]
+}

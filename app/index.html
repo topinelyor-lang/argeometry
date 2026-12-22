@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ARgeometry</title>
-<meta name="claude:search" content="ARgeometry — учебное приложение по стереометрии с 3D и дополненной реальностью. Ученик выбирает тело (куб, призму, пирамиду, правильные многогранники, цилиндр, конус, шар), вращает его, складывает развёртку, двигает секущую плоскость, считает площади и объёмы и проходит короткий тест. В разделе «Формула → фигура» тело строится по формуле или по QR-карточке и ставится на стол в AR. Похоже на интерактивный учебник геометрии с моделями на клетчатом фоне.">
+<meta name="claude:search" content="ARgeometry — учебное приложение по стереометрии с 3D и дополненной реальностью. Ученик выбирает тело (куб, призму, пирамиду, правильные многогранники, цилиндр, конус, шар), вращает его, складывает развёртку, двигает секущую плоскость, считает площади и объёмы и проходит короткий тест. В разделе «Формула → фигура» тело строится по формуле или по QR-карточке и ставится на стол в AR. Сканер учебника наводят камерой на формулу или задачу, и фигура появляется прямо в кадре. Похоже на интерактивный учебник геометрии с моделями на клетчатом фоне.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <header class="top">
@@ -102,6 +102,7 @@
       <b id="liveName"></b><span id="liveParams"></span><small id="liveVals"></small>
       <div class="live-act"><button type="button" class="live-ar" id="liveAR" hidden>Поставить на стол</button><button type="button" id="liveOpen">Подробнее</button></div>
     </div>
+    <button type="button" class="live-snap" id="liveSnap" hidden>Распознать</button>
     <p id="liveMsg" role="status"></p>
     <button type="button" class="live-photo" id="livePhoto">Сканировать по фото</button>
   </div>
@@ -115,8 +116,9 @@
 <script src="formula-core.js?v=4"></script>
 <script src="formula-cards.js?v=4"></script>
 <script src="formula-ui.js?v=5"></script>
-<script src="textbook.js?v=12"></script>
-<script src="live.js?v=3"></script>
+<script src="ai.js?v=2"></script>
+<script src="textbook.js?v=14"></script>
+<script src="live.js?v=5"></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
 <script src="app.js?v=4"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>

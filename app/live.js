@@ -11,10 +11,12 @@ const vid = $('liveVid'), mv = $('liveMv'), marks = $('liveMarks');
 
 const L = { on: false, stream: null, track: null, busy: false, timer: 0, frame: 0, ready: false, xr: false, prev: null,
   shown: null, shownId: '', cand: '', candN: 0, seenAt: 0, seq: 0, blob: null, torch: false, fade: 0,
-  pair: false, pairTried: false, motion: 0, thumb: null, watch: 0, movingSince: 0 };
+  pair: false, pairTried: false, motion: 0, thumb: null, watch: 0, movingSince: 0,
+  ai: null, aiAuto: false, aiBusy: false, aiCtl: null, sent: null, stillSince: 0, aiAt: 0 };
 
 function say(msg) { $('liveMsg').textContent = msg; }
 const HINT = 'Наведите рамку на формулу, название тела или задачу';
+const AI_HINT = 'Наведите рамку на формулу, название тела или задачу и задержите на секунду. Читает ИИ, поэтому годится и размытый кадр.';
 
 // ---------- камера ----------
 async function camera() {
@@ -69,6 +71,7 @@ function watch(id) {
       for (let i = 0; i < 1024; i++) { y[i] = (77 * p[4 * i] + 150 * p[4 * i + 1] + 29 * p[4 * i + 2]) >> 8; if (L.thumb) d += Math.abs(y[i] - L.thumb[i]); }
       L.motion = L.thumb ? d / 1024 : 0;
       L.thumb = y;
+      if (L.ai) aiWatch();
     }
   }
   if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(() => watch(id)); else requestAnimationFrame(() => watch(id));
@@ -77,7 +80,7 @@ function watch(id) {
 // ---------- чтение кадров ----------
 async function loop() {
   clearTimeout(L.timer);
-  if (!L.on || L.busy) return;
+  if (!L.on || L.busy || L.ai) return;      // когда есть сервер ИИ, кадры читает он — см. aiSnap
   if (document.hidden || L.xr || !L.stream || vid.readyState < 2 || !vid.videoWidth) { L.timer = setTimeout(loop, 300); return; }
   L.busy = true;
   const seq = L.seq;
@@ -126,6 +129,69 @@ async function loop() {
     L.busy = false;
     if (L.on) L.timer = setTimeout(loop, wait);    // распознаватель освободился — сразу следующий кадр
     else TB.dropWorker(1);                          // сканер закрыли, пока читался кадр, — теперь второй не занят
+  }
+}
+
+// ---------- чтение кадров через ИИ (наш сервер → Gemini или Groq) ----------
+// Снимок рамки уходит на сервер, ИИ отвечает, какое это тело и какие числа задачи. Сканер снимает сам, когда рамку
+// задержали на новой строке: камера стоит 0,5 с и картинка в рамке заметно отличается от уже отправленной.
+// Запрос всегда один, не чаще раза в 1,5 с. Кнопка «Распознать» — чтобы прочитать ту же строку ещё раз.
+// Сервер недоступен — сканер переходит на Tesseract в телефоне и читает сам, как без ИИ.
+const STILL = 2.5, NEW_VIEW = 8;
+function aiWatch() {
+  const now = Date.now();
+  if (L.motion < STILL) L.stillSince ||= now; else L.stillSince = 0;
+  if (!L.aiAuto || L.aiBusy || L.xr || !L.stillSince || now - L.stillSince < 500 || now - L.aiAt < 1500) return;
+  let d = 1e9;
+  if (L.sent) { d = 0; for (let i = 0; i < 1024; i++) d += Math.abs(L.thumb[i] - L.sent[i]); d /= 1024; }
+  if (d > NEW_VIEW) aiSnap();
+}
+
+async function aiSnap() {
+  if (!L.on || !L.ai || L.aiBusy || L.xr || !L.stream || vid.readyState < 2 || !vid.videoWidth) return;
+  const r = aimInVideo();
+  if (r.w < 40 || r.h < 20) return;
+  // Рамка с небольшим запасом: строка, на которую навели, целиком.
+  const mx = Math.round(r.w * 0.02), my = Math.round(r.h * 0.2);
+  const x = Math.max(0, r.x - mx), y = Math.max(0, r.y - my);
+  const w = Math.min(vid.videoWidth - x, r.w + 2 * mx), h = Math.min(vid.videoHeight - y, r.h + 2 * my);
+  const cv = document.createElement('canvas');
+  cv.width = w; cv.height = h;
+  cv.getContext('2d').drawImage(vid, x, y, w, h, 0, 0, w, h);
+  Object.assign(L, { aiBusy: true, aiAt: Date.now(), sent: L.thumb && L.thumb.slice() });
+  const seq = L.seq, ctl = L.aiCtl = new AbortController();
+  $('liveAim').classList.add('busy');
+  $('liveSnap').disabled = true;
+  say('ИИ читает рамку…');
+  try {
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/jpeg', 0.92));
+    const { hit, read } = await window.AI.readStrip(blob, ctl.signal);
+    if (!L.on || seq !== L.seq) return;
+    if (hit) {
+      const id = idOf(hit);
+      if (id !== L.shownId) show(hit, id);
+      else say('Это та же фигура. Наведите рамку на другую формулу или задачу — фигура сменится.');
+    } else {
+      const t = read.replace(/\s+/g, ' ').trim().slice(0, 80);
+      say(t ? `ИИ прочитал «${t}», но это не формула и не тело из учебника. Наведите рамку на другую строку.`
+            : 'ИИ не нашёл в рамке формулы или тела. Наведите рамку точнее на строку.');
+    }
+  } catch (e) {
+    if (!L.on || seq !== L.seq) return;
+    console.error(e);
+    const w = window.AI.why(e);
+    if (w.msg) say(w.msg);
+    if (w.off) {                              // сервер недоступен — дальше читает Tesseract в телефоне
+      L.ai = null; L.aiAuto = false; $('liveSnap').hidden = true;
+      loop();
+    } else if (w.pause) {                     // ИИ перегружен — сами не снимаем 20 с, кнопка работает
+      L.aiAuto = false;
+      setTimeout(() => { if (L.on && L.ai) L.aiAuto = true; }, 20000);
+    }
+  } finally {
+    L.aiBusy = false;
+    $('liveAim').classList.remove('busy');
+    $('liveSnap').disabled = false;
   }
 }
 
@@ -323,14 +389,21 @@ function details() {
 async function open() {
   if (L.on) return;
   if (!navigator.mediaDevices?.getUserMedia) { TB.open(); return; }
-  Object.assign(L, { on: true, shown: null, shownId: '', cand: '', candN: 0, prev: null, pair: false, pairTried: false, movingSince: 0 });
+  Object.assign(L, { on: true, shown: null, shownId: '', cand: '', candN: 0, prev: null, pair: false, pairTried: false, movingSince: 0,
+    ai: null, aiAuto: false, aiBusy: false, sent: null, stillSince: 0 });
+  const ai = window.AI ? window.AI.get() : Promise.resolve(null);   // есть сервер ИИ — читает он, нет — Tesseract
   $('live').hidden = false;
   $('liveCard').hidden = true;
   mv.removeAttribute('src');
   document.documentElement.classList.add('live-on');
+  $('liveSnap').hidden = true;
   say('Включаю камеру…');
   TB.onProgress = m => { if (L.on && !L.ready && /load|initiali/.test(m.status)) say('Загружаю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.'); };
-  if (await camera()) loop();
+  if (!await camera()) return;
+  L.ai = await ai;
+  if (!L.on) return;
+  if (L.ai) { L.aiAuto = true; $('liveSnap').hidden = false; say(AI_HINT); }
+  else loop();
 }
 
 function close() {
@@ -338,6 +411,7 @@ function close() {
   L.on = false;
   L.seq++;
   clearTimeout(L.timer);
+  L.aiCtl?.abort();
   stopCamera();
   L.pair = false;
   // Остановленный посреди чтения распознаватель своё задание так и не завершит, поэтому, если кадр ещё читается,
@@ -352,6 +426,7 @@ $('liveClose').addEventListener('click', close);
 $('liveAR').addEventListener('click', toAR);
 $('liveOpen').addEventListener('click', details);
 $('liveTorch').addEventListener('click', torch);
+$('liveSnap').addEventListener('click', () => aiSnap());
 $('livePhoto').addEventListener('click', () => { close(); TB.open(); });
 addEventListener('keydown', e => { if (e.key === 'Escape' && L.on && !L.xr) close(); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && L.on) loop(); });
