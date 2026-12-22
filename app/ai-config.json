@@ -37,7 +37,7 @@
   ],
   "prompts": {
     "strip": [
-      "The image is a narrow strip cut from a phone camera that a student aims at a geometry textbook, a notebook or a screen. It may be blurry, dark, tilted, or white text on a dark background. The student aims the middle of the strip at ONE formula, name of a solid or problem. If several are visible, take the one nearest to the middle of the strip.",
+      "The image is a narrow strip cut from a phone camera that a student aims at a geometry textbook, a notebook or a screen. It may be blurry, dark, tilted, or white text on a dark background. The student aims the middle of the strip at ONE formula, name of a solid or problem. Small red triangles at the left and right edges point at the line the student aims at: read that line and ignore the other lines, even if they are larger, bolder or are problems with numbers. If there are no triangles, take the line nearest to the vertical middle of the strip.",
       "",
       "Say which solid from the list it refers to.",
       "",
