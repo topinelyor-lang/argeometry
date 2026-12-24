@@ -61,14 +61,6 @@
   },
   "providers": [
     {
-      "name": "gemini",
-      "api": "generateContent",
-      "models": ["gemini-3.5-flash-lite"],
-      "extra": { "generationConfig": { "responseMimeType": "application/json", "thinkingConfig": { "thinkingLevel": "low" } } },
-      "byMode": { "page": { "generationConfig": { "thinkingConfig": { "thinkingLevel": "medium" } } } },
-      "timeout": { "strip": 12000, "page": 35000 }
-    },
-    {
       "name": "groq",
       "models": ["qwen/qwen3.8-27b"],
       "extra": { "temperature": 0, "reasoning_format": "hidden", "max_completion_tokens": 400 },

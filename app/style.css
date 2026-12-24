@@ -213,8 +213,61 @@ model-viewer{width:100%;height:100%;--poster-color:transparent;background:transp
   .catalog{flex-direction:column;overflow:visible;border:0;border-right:1px solid var(--line);padding:18px 14px;position:sticky;top:0;max-height:100vh;overflow-y:auto}
   .group{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
   .group h2{display:block;font:500 12px/1.2 "Golos Text",sans-serif;color:var(--mute);margin:8px 4px 2px}
-  .card{min-height:52px}
+  .card{min-height:52px;max-width:100%}
+  .card span{white-space:normal;line-height:1.2}
   .study{padding-top:18px;border-left:1px solid var(--line);min-height:100vh}
   .tabs{margin-top:0}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* ---------- задачи по шагам ---------- */
+.lab summary{cursor:pointer;min-height:32px;font-weight:600}
+.lab-pt{display:grid;grid-template-columns:44px auto minmax(90px,1fr);gap:4px 10px;align-items:center;padding:8px;border-radius:14px;border:1px solid var(--line)}
+.lab-pt.on{border-color:var(--coral);border-width:2px;padding:7px}
+.lab-pt button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);font-weight:700;font-size:18px}
+.lab-pt.on button{background:var(--coral);border-color:var(--coral);color:#fff}
+.lab-pt label{font-size:14px;color:var(--mute)}
+.lab-pt select{min-height:44px;font:inherit;font-weight:600;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:4px 8px}
+.lab-pt input{accent-color:var(--coral);height:44px;width:100%}
+.lab-pt small{grid-column:1/-1;color:var(--mute);font-size:14px}
+.lab-guess{padding:12px 14px;border-radius:18px;background:var(--paper);margin:0 0 10px}
+.lab-guess p{margin:0 0 8px;font-weight:600}
+.lab-guess.done b{color:var(--blue-ink)}
+.lab-nav{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;bottom:0;background:var(--bg);padding:8px 0;z-index:2}
+.lab-nav b{font-size:15px;text-align:center}
+.lab-nav button:disabled{opacity:.4;cursor:default}
+.lab-steps{display:flex;flex-direction:column-reverse}
+.lab-steps ol{margin:0;padding:0;list-style:none;display:grid;gap:8px}
+.lab-steps li{display:grid;gap:4px;padding:10px 14px 10px 44px;border-radius:14px;background:var(--paper);position:relative}
+.lab-steps li::before{content:attr(data-n);position:absolute;left:12px;top:11px;width:24px;height:24px;border-radius:50%;background:var(--blue);color:#fff;font-size:13px;font-weight:700;display:grid;place-items:center}
+.lab-steps li.now{outline:2px solid var(--sun)}
+.lab-steps p{margin:0}
+.lab-steps .lab-math{font-weight:600;color:var(--blue-ink);overflow-wrap:anywhere}
+.lab-steps details{font-size:15px;color:var(--mute)}
+.lab-obj{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lab-obj button{display:grid;justify-items:start;padding:8px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);min-height:56px}
+.lab-obj button[aria-pressed=true]{border-color:var(--coral)}
+.lab-obj b{font-size:20px}
+.lab-obj small{color:var(--mute)}
+.hs.aux{border-color:#7a5cff}
+.hs.ok{border-color:#169c5b}
+.arsteps{display:none;z-index:20;position:absolute;left:12px;right:12px;bottom:24px;padding:12px 14px;border-radius:18px;background:rgba(12,15,36,.92);color:#fff;pointer-events:auto;font:16px/1.4 "Golos Text",system-ui,sans-serif}
+.arsteps p{margin:0 0 10px}
+.arsteps div{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.arsteps button{min-height:48px;padding:8px 20px;border:0;border-radius:999px;background:var(--sun);color:#12152b;font-weight:700}
+.arsteps button:disabled{opacity:.4}
+model-viewer[ar-status=session-started] .arsteps:not([hidden]),model-viewer[ar-status=object-placed] .arsteps:not([hidden]){display:block}
+.lab .hs,.hs.x,.hs.aux,.hs.ok{font-size:13px}
+.lab-ans{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+.lab-ans input{min-height:52px;padding:8px 14px;border-radius:14px;border:2px solid var(--line);background:var(--bg);font:600 20px/1.2 "Golos Text",sans-serif;width:100%}
+.lab-task{font-size:18px;font-weight:600;margin:0}
+.lab-res{margin:0;padding:10px 14px;border-radius:14px;font-weight:600;background:var(--paper)}
+.lab-res.ok{color:var(--ok)}.lab-res.no{color:var(--bad)}
+.lab-top{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between;color:var(--mute);font-size:15px}
+.lab-top b{color:var(--ink)}
+.lab-topics{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.lab-topics li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 12px;border-radius:12px;background:var(--paper)}
+.lab-topics i{font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+.top-scan{min-height:48px;padding:8px 20px;border:0;border-radius:999px;background:var(--sun);color:#12152b;font-weight:700}
+.lab-on .viewer{height:clamp(280px,42vh,520px)}
+@media(max-width:699px){.lab-on .head h1{font-size:26px}.lab-on .head p{font-size:15px;margin-top:4px}.lab-on .tag{display:none}}

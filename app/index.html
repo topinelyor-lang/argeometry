@@ -8,12 +8,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=7">
+<link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <header class="top">
   <a class="brand" href="#cube"><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M16 3 28 10v12L16 29 4 22V10z M16 3v13l12-6 M16 16 4 10 M16 16v13"/></svg></span><span>AR<b>geometry</b></span></a>
   <p class="tag">Стереометрия, которую можно поставить на парту</p>
+  <button type="button" class="top-scan" id="topScan">Сканировать задачу</button>
   <p class="score" id="score"></p>
 </header>
 
@@ -38,6 +39,7 @@
     <div class="toggles" id="toggles"></div>
     </div>
     <div class="fx" id="fx" hidden></div>
+    <div class="fx lab" id="lab" hidden></div>
     <div class="scrub" id="scrub" hidden>
       <div class="fams" id="fams" role="tablist" aria-label="Семейство сечений"></div>
       <div class="slide">
@@ -70,7 +72,7 @@
 
 <dialog class="scan book" id="book" aria-labelledby="bookTitle">
   <div class="book-head"><h2 id="bookTitle">Сканер учебника</h2><button type="button" id="bookClose" aria-label="Закрыть">✕</button></div>
-  <p>Сфотографируйте страницу с формулами или задачей: ровно, при хорошем свете, страница целиком в кадре. Текст распознаётся прямо в телефоне, фото никуда не отправляется.</p>
+  <p>Сфотографируйте страницу с формулами или задачей: ровно, при хорошем свете, страница целиком в кадре. Текст распознаётся прямо в телефоне. Если телефон не разберёт снимок, его прочитает ИИ на нашем сервере: не снимайте лица и личные записи.</p>
   <div class="book-pick">
     <button type="button" class="book-cam" id="bookCam">Сфотографировать страницу</button>
     <button type="button" id="bookPick">Выбрать фото</button>
@@ -110,18 +112,24 @@
 
 <footer class="foot">Модели построены движком Sculta из формул: размеры точные, в AR тела показываются в натуральную величину.</footer>
 
-<script src="content.js?v=4"></script>
+<script src="content.js?v=5"></script>
 <script src="models.js?v=4"></script>
 <script src="assets.js?v=4"></script>
-<script src="formula-core.js?v=4"></script>
+<script src="formula-core.js?v=5"></script>
 <script src="formula-cards.js?v=4"></script>
 <script src="formula-ui.js?v=5"></script>
-<script src="ai.js?v=4"></script>
-<script src="textbook.js?v=15"></script>
-<script src="ocr.js?v=1"></script>
-<script src="live.js?v=7"></script>
+<script src="ai.js?v=5"></script>
+<script src="textbook.js?v=16"></script>
+<script src="ocr.js?v=2"></script>
+<script src="live.js?v=8"></script>
 <script type="module" src="https://cdn.jsdelivr.net/npm/@google/model-viewer@4.4.0/dist/model-viewer.min.js"></script>
-<script src="app.js?v=4"></script>
+<script src="geo.js?v=1"></script>
+<script src="scene3.js?v=1"></script>
+<script src="labs.js?v=1"></script>
+<script src="solve.js?v=1"></script>
+<script src="applied.js?v=1"></script>
+<script src="train.js?v=1"></script>
+<script src="app.js?v=5"></script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>

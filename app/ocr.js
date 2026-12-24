@@ -69,7 +69,8 @@ function level(cv, a, { padY = 0 } = {}) {
 // Строки ровной полосы: пики профиля чернил.
 function rows(cv, inv = false) {
   const { w, h, e } = ink(cv, inv), p = new Float32Array(h);
-  for (let y = 0; y < h; y++) { let s = 0; for (let x = 0; x < w; x++) s += e[y * w + x]; p[y] = s / w; }
+  // Короткая строка («A₁C и BD.») занимает малую часть ширины: берём и самый тёмный кусок ряда, а не только среднее.
+  const K = w > h * 2.5 ? 5 : 1; for (let y = 0; y < h; y++) { let all = 0, top = 0; for (let k = 0; k < K; k++) { let s = 0; const a = Math.floor(w * k / K), b = Math.floor(w * (k + 1) / K); for (let x = a; x < b; x++) s += e[y * w + x]; all += s; top = Math.max(top, s / (b - a)); } p[y] = Math.max(all / w, top * 0.6); }
   const sm = p.map((_, y) => ((p[y - 1] ?? p[y]) + 2 * p[y] + (p[y + 1] ?? p[y])) / 4), hi = Math.max(...sm), sorted = [...sm].sort((a, b) => a - b), lo = sorted[Math.floor(h * 0.1)], th = lo + (hi - lo) * 0.22, out = [];
   let st = -1;
   for (let y = 0; y <= h; y++) { const on = y < h && sm[y] > th; if (on && st < 0) st = y; if (!on && st >= 0) { if (y - st >= 6) out.push({ y0: st, y1: y }); st = -1; } }
@@ -270,10 +271,15 @@ function chars(r) {
   }
   // Цифра перед «см», прочитанная буквой («8 см» → «в см»): спрашиваем модель, на какую цифру это похоже больше всего.
   // Ни одна явно не лучше — ставим «?», и число не попадёт в задачу. То же с цифрой, в которой модель не уверена.
+  // «S» и «C» в названиях вершин: перепутать их — решить чужую задачу. Нет уверенности — «?».
+  const at = s => [...s].map(q => dict.indexOf(q)).filter(k => k > 0), SS = at('SЅs$'), CC = at('CСcс'), sum = (t, ks) => { let q = 0; for (let i = Math.max(0, t - 1); i <= Math.min(r.T - 1, t + 1); i++) q = Math.max(q, ks.reduce((a, k) => a + r.p[i * r.C + k], 0)); return q; };
+  seq.forEach((s, i) => { if (/[SЅCС]/.test(s.c) && /[A-ZА-Я]/.test((seq[i + 1]?.c || '') + (seq[i - 1]?.c || ''))) { const a = sum(s.t, SS), b = sum(s.t, CC); if (Math.min(a, b) > 0.35 * Math.max(a, b)) s.c = '?'; } });
   const digits = [...'0123456789'].map(d => dict.indexOf(d));
   seq.forEach((s, i) => {
     let j = i + 1; while (seq[j]?.c === ' ') j++;
     const unit = /^[смд]$/i.test(seq[j]?.c || '') && /^[мm]$/i.test(seq[j + 1]?.c || ''), prev = seq[i - 1]?.c || ' ';
+    // «10 см» → «1 см»: ноль модель заметила, но не написала. Лучше без числа, чем с чужим.
+    if (unit && /\d/.test(s.c)) { let lost = 0; for (let t = s.t + 2; t < seq[j].t - 1; t++) lost = Math.max(lost, digits.reduce((a, k) => a + r.p[t * r.C + k], 0)); if (lost > 0.04) { s.c = '?'; return; } }
     if (!unit || !(/[вбзо]/i.test(s.c) && !/[а-яё0-9]/i.test(prev) || /\d/.test(s.c) && s.m < 0.5)) return;
     const v = digits.map((k, d) => { let q = 0; for (let t = Math.max(0, s.t - 1); t <= Math.min(r.T - 1, s.t + 1); t++) q = Math.max(q, r.p[t * r.C + k]); return [q, d]; }).sort((a, b) => b[0] - a[0]);
     s.c = v[0][0] > 3 * v[1][0] && v[0][0] > 0.002 ? String(v[0][1]) : '?';
@@ -302,6 +308,29 @@ function fix(text) {
     for (const v of VOCAB) { const d = near(s, v, max); if (d < best) { best = d; to = v; tie = false; } else if (d === best && v.slice(0, 5) !== to.slice(0, 5)) tie = true; }
     return best <= max && !tie ? to : w;
   });
+}
+
+// Нижний индекс: «A₁» модель читает как «А», «А,» или «A1». Прописные буквы ниже строки не опускаются, а индекс — да,
+// и он выше запятой. Ищем такие знаки по чернилам и ставим «₁» после буквы; непонятно, индекс или запятая, — «?».
+const VERT = /[A-FSKMNАВСЕДКМ]/;
+function subs(c, seq, T) {
+  if (!seq.some((s, i) => VERT.test(s.c) && VERT.test(seq[i + 1]?.c || seq[i - 1]?.c || ''))) return seq;
+  const A = analyse(c), hs = A.big.map(q => q.y1 - q.y0 + 1).sort((a, b) => a - b); if (hs.length < 6) return seq;
+  const xh = hs[Math.floor(hs.length * 0.45)], on = A.big.filter(q => q.y1 - q.y0 + 1 > xh * 0.8).map(q => q.y1).sort((a, b) => a - b), base = on[Math.floor(on.length * 0.45)], cap = xh * 1.42, { w, h, e, top } = A, dark = (x, y) => y >= 0 && y < h && e[Math.round(y) * w + x] > top * 0.3;
+  const runs = []; let cur = null;
+  for (let x = 0; x < w; x++) {
+    let y = -1; for (let q = Math.round(base + cap * 0.1); q <= base + cap * 0.3; q++) if (dark(x, q)) { y = q; break; }
+    if (y < 0) { cur = null; continue; } let a = y, b = y; while (dark(x, a - 1) || dark(x, a - 2)) a--; while (dark(x, b + 1)) b++;
+    if (!cur) runs.push(cur = { x0: x, x1: x, a, b }); else { cur.x1 = x; cur.a = Math.min(cur.a, a); cur.b = Math.max(cur.b, b); }
+  }
+  const out = seq.map(s => ({ ...s })), X = s => (s.t + 0.5) / T * w, ins = [];
+  for (const r of runs) {
+    const H = (r.b - r.a + 1) / cap, W = (r.x1 - r.x0 + 1) / cap, xm = (r.x0 + r.x1) / 2; if (H > 0.95 || W > 0.5) continue;
+    let i = -1; out.forEach((s, k) => { if (VERT.test(s.c) && X(s) < xm - cap * 0.12 && xm - X(s) < cap * 1.15) i = k; }); if (i < 0) continue;
+    if (H >= 0.42) ins.push([i, '₁', xm]); else if (H > 0.34) ins.push([i, '?', xm]);
+  }
+  for (const [i, c1, xm] of ins.sort((a, b) => b[0] - a[0])) { if (out[i + 1] && /[₁?]/.test(out[i + 1].c)) continue; const j = out[i + 1]; if (j && /[1,.lіiI|'’]/.test(j.c) && Math.abs(X(j) - xm) < cap * 0.6) out[i + 1] = { ...j, c: c1 }; else out.splice(i + 1, 0, { ...out[i], c: c1 }); }
+  return out;
 }
 
 // ---------- полоса или страница ----------
@@ -337,7 +366,7 @@ async function line(cv, row, formulas = true) {
   const h = row.y1 - row.y0, x0 = Math.max(0, Math.floor((row.x0 ?? 0) - h * 0.5)), x1 = Math.min(cv.width, Math.ceil((row.x1 ?? cv.width) + h * 0.5));
   const pad = h * 0.7, c = crop(cv, x0, Math.max(0, row.y0 - pad), x1, Math.min(cv.height, row.y1 + pad)), r = await rec(c), seq = chars(r);
   const conf = seq.length ? seq.reduce((a, s) => a + s.m, 0) / seq.length : 0, X = t => x0 + (t + 0.5) / r.T * (x1 - x0), out = { y: (row.y0 + row.y1) / 2, seq, conf, text: '', words: [], forms: [] };
-  out.text = conf > 0.5 ? fix(seq.map(s => s.c).join('').trim()) : '';
+  out.text = conf > 0.5 ? fix(subs(c, seq, r.T).map(s => s.c).join('').trim()) : '';
   let w = null;                                                  // слова с местом на картинке — для подсветки
   for (const s of [...seq, { c: ' ' }]) { if (s.c === ' ') { if (w) out.words.push(w); w = null; continue; } w ||= { text: '', confidence: 100, bbox: { x0: X(s.t) - h * 0.4, y0: row.y0, x1: 0, y1: row.y1 } }; w.text += s.c; w.confidence = Math.min(w.confidence, s.m * 100); w.bbox.x1 = X(s.t) + h * 0.4; }
   if (row.joined) { out.text = ''; out.words = []; }

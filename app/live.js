@@ -144,7 +144,7 @@ async function ocrFrame(r, seq) {
   const cv = document.createElement('canvas');
   cv.width = r.w; cv.height = r.h;
   cv.getContext('2d', { willReadFrequently: true }).drawImage(vid, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
-  if (L.thumb && L.view && diff(L.thumb, L.view) > NEW_VIEW) Object.assign(L, { shots: [], fails: 0, view: null });
+  if (L.thumb && L.view && diff(L.thumb, L.view) > NEW_VIEW) Object.assign(L, { shots: [], fails: 0, view: null, lab: null });
   L.view ||= L.thumb && L.thumb.slice();
   if (L.shots[0] && (L.shots[0].width !== r.w || L.shots[0].height !== r.h)) L.shots = [];
   L.shots.push(cv);
@@ -164,6 +164,7 @@ async function ocrFrame(r, seq) {
   const mid = v => Math.abs(v - 0.5), flat = res.flat.slice().sort((a, b) => mid(a.y) - mid(b.y))[0];
   const near = h ? Math.min(...(at[TB.fam(h.key)] || [0.5]).map(mid)) : 1, plane = flat && mid(flat.y) < near && !h?.p;
   const found = plane ? null : h;
+  const lab = window.LAB?.fromText(res.data.text); if (lab && lab.route !== L.lab?.route) { L.lab = lab; if (L.shown) label(L.shown); }
   drawMarks(res.data.words, found, { width: res.w, height: res.h }, r.ar, -res.off);
   if (found) { L.fails = 0; decide(found, form ? form.strong : res.conf > 0.85); return 60; }
   if (plane) { L.fails = 0; if (!L.shown) say(`«${flat.name}» — формула плоской фигуры, объёмного тела у неё нет. Наведите рамку на другую строку.`); return 200; }
@@ -356,7 +357,10 @@ async function show(h, id) {
 
 // Камеру наводим на само тело: в модели есть ещё табличка и оси, они скрыты, но автоматическая рамка их учла бы.
 function label(h) {
-  $('liveName').textContent = h.name;
+  const solve = L.lab || window.TEXTBOOK.targets(h).solve;
+  $('liveOpen').textContent = solve ? 'Решить по шагам' : 'Подробнее';
+  $('liveOpen').classList.toggle('live-ar', !!solve);
+  $('liveName').textContent = L.lab ? L.lab.name : h.name;
   $('liveParams').textContent = [h.p ? TB.paramText(h.p) : '', h.note || '', h.task ? `задача ${h.task}` : ''].filter(Boolean).join(' · ');
 }
 
@@ -426,17 +430,17 @@ async function torch() {
 }
 
 function details() {
-  const h = L.shown;
+  const h = L.shown, lab = L.lab;
   if (!h) return;
   close();
-  TB.go(TB.targets(h).go, h.name, h.p ? TB.paramText(h.p) : '');
+  TB.go(lab ? lab.route : TB.targets(h).go, h.name, h.p ? TB.paramText(h.p) : '');
 }
 
 async function open() {
   if (L.on) return;
   if (!navigator.mediaDevices?.getUserMedia) { TB.open(); return; }
   Object.assign(L, { on: true, shown: null, shownId: '', cand: '', candN: 0, prev: null, pair: false, pairTried: false, movingSince: 0,
-    ai: null, aiAuto: false, aiBusy: false, sent: null, ocr: false, ready: false, shots: [], fails: 0, view: null, shownView: null });
+    ai: null, aiAuto: false, aiBusy: false, sent: null, ocr: false, ready: false, shots: [], fails: 0, view: null, shownView: null, lab: null });
   const ai = window.AI ? window.AI.get() : Promise.resolve(null);   // запасной способ, когда сами не разобрали
   $('live').hidden = false;
   $('liveCard').hidden = true;

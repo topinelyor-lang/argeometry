@@ -171,11 +171,11 @@ function analyze(passes) {
   const hits = new Map(), tasks = new Map();
   const add = (key, id, extra) => {
     const b = byKey[key];
-    const h = hits.get(id) || { key, name: b.name, ev: new Set(), pos: 2, fpos: 2, p: null, note: '', task: '' };
+    const h = hits.get(id) || { key, name: b.name, ev: new Set(), pos: 2, fpos: 2, p: null, note: '', task: '', txt: '' };
     if (extra.ev) h.ev.add(extra.ev);
     if (extra.pos != null) h.pos = Math.min(h.pos, extra.pos);
     if (extra.fpos != null) h.fpos = Math.min(h.fpos, extra.fpos);
-    for (const k of ['p', 'note', 'task']) if (extra[k] && !h[k]) h[k] = extra[k];
+    for (const k of ['p', 'note', 'task', 'txt']) if (extra[k] && !h[k]) h[k] = extra[k];
     hits.set(id, h);
   };
   for (const [pi, pass] of passes.entries()) {
@@ -207,10 +207,10 @@ function analyze(passes) {
         if (f === first && no) {
           const id = `${no}|${fam(f.b.key)}`;
           if (!tasks.has(id)) tasks.set(id, []);
-          tasks.get(id).push({ key: f.b.key, pr: params(f.b.key, q), ev, pos, no, pi });
+          tasks.get(id).push({ key: f.b.key, pr: params(f.b.key, q), ev, pos, no, pi, txt: text.slice(s, e) });
         } else if (f === first) {
           const pr = params(f.b.key, q);
-          add(f.b.key, pr ? `${f.b.key}|${JSON.stringify(pr.p)}` : f.b.key, { ev, pos, p: pr?.p, note: pr?.note });
+          add(f.b.key, pr ? `${f.b.key}|${JSON.stringify(pr.p)}` : f.b.key, { ev, pos, p: pr?.p, note: pr?.note, txt: text.slice(s, e) });
         } else add(f.b.key, f.b.key, { ev, pos });
       }
     }
@@ -238,7 +238,7 @@ function analyze(passes) {
   // Задача, прочитанная в нескольких проходах: самое точное название тела, затем вариант с числами, затем самые уверенные числа.
   for (const [id, cands] of tasks) {
     const best = cands.slice().sort((a, b) => (SPEC[b.key] || 1) - (SPEC[a.key] || 1) || !!b.pr - !!a.pr || (b.pr?.conf ?? 0) - (a.pr?.conf ?? 0))[0];
-    add(best.key, 'task' + id, { p: best.pr?.p, note: best.pr?.note, task: best.no });
+    add(best.key, 'task' + id, { p: best.pr?.p, note: best.pr?.note, task: best.no, txt: best.txt });
     for (const c of cands) if (c.key === best.key) add(best.key, 'task' + id, { ev: c.ev, pos: c.pos });
   }
   // Если тело того же семейства уже есть как задача, общий вариант без чисел не нужен: найденную формулу записываем задаче.
@@ -262,6 +262,9 @@ function targets(h) {
   const b = byKey[h.key];
   const cardQ = b.card ? 'c=' + b.card + (h.p ? '&' + Object.entries(h.p).map(([k, v]) => `p.${k}=${+v.toFixed(2)}`).join('&') : '') : null;
   const main = b.main && window.MODELS[b.main] ? '#' + b.main : null;
+  const solve = window.SOLVE?.route(h, h.txt || h.read);
+  if (h.route) return { go: h.route, alt: main, altText: 'Готовая модель', solve: true };
+  if (solve) return { go: solve, alt: '#formula?' + cardQ, altText: 'Открыть в конструкторе', solve: true };
   if (h.p && cardQ) return { go: '#formula?' + cardQ, alt: main, altText: 'Готовая модель с сечениями' };
   if (main) return { go: main, alt: cardQ ? '#formula?' + cardQ : null, altText: 'Построить по формуле' };
   return { go: '#formula?' + cardQ, alt: null };
@@ -403,8 +406,9 @@ async function scanOCR(blob, alive) {
     const bmp = await bitmap(blob), res = await window.OCR.readPage(bmp, v => alive() && setBar(v), alive);
     bmp.close?.();
     if (!alive()) return true;
-    if (!res.hits.length) { setBar(0.02); return false; }
-    showHits(res.hits, true);
+    const all = withLabs(res.hits, res.text);
+    if (!all.length) { setBar(0.02); return false; }
+    showHits(all, true);
     $('bookText').hidden = false;
     $('bookText').querySelector('pre').textContent = res.text;
     setBar(1);
@@ -421,7 +425,7 @@ async function scanAI(blob, alive) {
   try {
     const { hits, read } = await window.AI.readPage(blob);
     if (!alive()) return true;
-    showHits(hits, true);
+    showHits(withLabs(hits, read), true);
     $('bookText').hidden = !read;
     $('bookText').querySelector('pre').textContent = read;
     setBar(1);
@@ -433,6 +437,12 @@ async function scanAI(blob, alive) {
     say(w.msg || 'Не получилось распознать страницу. Попробуйте ещё раз.');
   } finally { clearInterval(tick); }
   return true;
+}
+
+// Задачи на сечения, углы и расстояния узнаём по условию (labs.js).
+function withLabs(hits, text) {
+  const out = hits.slice(); for (const part of String(text || '').split(/\n(?=\s*(?:задача\s*|№\s*)?\d{1,4}\s*[.)])/i)) { const l = window.LAB?.fromText(part); if (l && !out.some(h => h.route === l.route)) out.unshift({ key: { pyr4: 'pyramid', prism6: 'prism' }[l.key] || (byKey[l.key] ? l.key : 'pyramid'), name: l.name, route: l.route, p: null, note: 'построение и решение по шагам', task: '', ev: new Set(['условие задачи']), pos: 0, fpos: 0 }); }
+  return out;
 }
 
 function showHits(hits, done) {
@@ -448,7 +458,7 @@ function showHits(hits, done) {
     return `<li><button type="button" class="book-hit" data-go="${esc(t.go)}" data-name="${esc(h.name)}" data-p="${esc(h.p ? paramText(h.p) : '')}">` +
       `<b>${esc(h.name)}</b>${h.p || h.task ? `<span>${esc([h.p ? paramText(h.p) : '', h.task ? `задача ${h.task}` : ''].filter(Boolean).join(' · '))}</span>` : ''}` +
       `${h.note ? `<span>${esc(h.note)}</span>` : ''}<small>Нашёл: ${esc([...h.ev].slice(0, 3).join(', '))}</small></button>` +
-      (t.alt ? `<button type="button" class="fx-link book-alt" data-go="${esc(t.alt)}" data-name="${esc(h.name)}">${esc(t.altText)}</button>` : '') + '</li>';
+      (t.alt && t.alt !== t.go ? `<button type="button" class="fx-link book-alt" data-go="${esc(t.alt)}" data-name="${esc(h.name)}">${esc(t.altText)}</button>` : '') + '</li>';
   }).join('')}</ul>`;
 }
 
@@ -459,8 +469,9 @@ function showText(texts) {
 }
 
 function go(target, name, p) {
-  $('book').close();
+  if ($('book').open) $('book').close();
   navigator.vibrate?.(40);
+  if (target.startsWith('#solve')) window.SOLVE.note(`Из задачи: «${name}»${p ? `, ${p}` : ''}. Проверьте числа по условию.`);
   if (target.startsWith('#formula')) {
     window.FORMULA.go(target.split('?')[1] || '', `Найдено в учебнике: «${name}»${p ? `, ${p}` : ''}. Нажмите «Смотреть в AR», чтобы поставить фигуру на стол.`);
   } else { location.hash = target; window.FORMULA.showViewer(); }

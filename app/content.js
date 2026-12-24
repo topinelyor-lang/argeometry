@@ -6,6 +6,7 @@ const n = x => Number(x.toFixed(2)).toLocaleString('ru-RU');
 
 window.CONTENT = {
   groups: [
+    { title: 'Задачи', items: ['solve', 'train', 'water', 'scale', 'compose', 'section3', 'angles'] },
     { title: 'Многогранники', items: ['cube', 'prism', 'pyramid'] },
     { title: 'Правильные многогранники', items: ['tetra', 'octa', 'dodeca', 'icosa'] },
     { title: 'Тела вращения', items: ['cylinder', 'cone', 'sphere'] },

@@ -689,5 +689,6 @@ function gamma(z) {
   return Math.sqrt(2 * Math.PI) * Math.pow(t, z + 0.5) * Math.exp(-t) * x;
 }
 
-window.FORMULA_CORE = { FormulaError, compile, evalConst, freeNames, pretty, normalize, build, fmt, gamma, VARS, stripPrefix };
+window.FORMULA_CORE = { FormulaError, compile, evalConst, freeNames, pretty, normalize, build, fmt, gamma, VARS, stripPrefix,
+  kit: { Mesh, tube, arrow, normals, writeGLB, hexLin } };
 })();
