@@ -1,5 +1,6 @@
-// Живой сканер учебника: камера показывает видео, текст в рамке-прицеле читается кадр за кадром (Tesseract прямо в телефоне),
-// и найденная фигура сразу появляется поверх видео. «Поставить на стол» открывает AR с этой фигурой.
+// Живой сканер учебника: камера показывает видео, текст в рамке-прицеле читается кадр за кадром прямо в телефоне (ocr.js,
+// а если он не загрузился — Tesseract). Не разобрал сам — один раз спрашивает ИИ на нашем сервере, если тот есть.
+// Найденная фигура сразу появляется поверх видео. «Поставить на стол» открывает AR с этой фигурой.
 // Читаем только рамку, а из того, что в неё попало, берём одно: задачу с числами или то, что ближе к центру рамки.
 // Так соседние слова и формулы на странице не сбивают выбор.
 {
@@ -12,11 +13,11 @@ const vid = $('liveVid'), mv = $('liveMv'), marks = $('liveMarks');
 const L = { on: false, stream: null, track: null, busy: false, timer: 0, frame: 0, ready: false, xr: false, prev: null,
   shown: null, shownId: '', cand: '', candN: 0, seenAt: 0, seq: 0, blob: null, torch: false, fade: 0,
   pair: false, pairTried: false, motion: 0, thumb: null, watch: 0, movingSince: 0,
-  ai: null, aiAuto: false, aiBusy: false, aiCtl: null, sent: null, stillSince: 0, aiAt: 0 };
+  ai: null, aiAuto: false, aiBusy: false, aiCtl: null, sent: null, aiAt: 0,
+  ocr: false, shots: [], fails: 0 };
 
 function say(msg) { $('liveMsg').textContent = msg; }
 const HINT = 'Наведите рамку на формулу, название тела или задачу';
-const AI_HINT = 'Наведите рамку на формулу, название тела или задачу и задержите на секунду. Читает ИИ, поэтому годится и размытый кадр.';
 
 // ---------- камера ----------
 async function camera() {
@@ -71,7 +72,6 @@ function watch(id) {
       for (let i = 0; i < 1024; i++) { y[i] = (77 * p[4 * i] + 150 * p[4 * i + 1] + 29 * p[4 * i + 2]) >> 8; if (L.thumb) d += Math.abs(y[i] - L.thumb[i]); }
       L.motion = L.thumb ? d / 1024 : 0;
       L.thumb = y;
-      if (L.ai) aiWatch();
     }
   }
   if (vid.requestVideoFrameCallback) vid.requestVideoFrameCallback(() => watch(id)); else requestAnimationFrame(() => watch(id));
@@ -80,12 +80,17 @@ function watch(id) {
 // ---------- чтение кадров ----------
 async function loop() {
   clearTimeout(L.timer);
-  if (!L.on || L.busy || L.ai) return;      // когда есть сервер ИИ, кадры читает он — см. aiSnap
+  if (!L.on || L.busy) return;
   if (document.hidden || L.xr || !L.stream || vid.readyState < 2 || !vid.videoWidth) { L.timer = setTimeout(loop, 300); return; }
   L.busy = true;
   const seq = L.seq;
   let wait = 0;
   try {
+    if (!L.ready && window.OCR) {
+      say('Загружаю распознаватель… В первый раз он скачивает около 10 МБ, потом берётся из памяти телефона.');
+      try { await window.OCR.load(); L.ocr = L.ready = true; if (!L.shown) say(HINT); } catch (e) { console.error(e); }
+      if (!L.on || seq !== L.seq) return;
+    }
     if (!L.ready) {
       say('Загружаю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.');
       await TB.getWorker(0);
@@ -93,7 +98,7 @@ async function loop() {
       if (!L.shown) say(HINT);
     }
     // Второй распознаватель: не загрузился (например, телефону не хватило памяти) — читаем одним, как раньше.
-    if (!L.pairTried) { L.pairTried = true; TB.getWorker(1).then(() => { if (L.on) L.pair = true; }, () => {}); }
+    if (!L.ocr && !L.pairTried) { L.pairTried = true; TB.getWorker(1).then(() => { if (L.on) L.pair = true; }, () => {}); }
     // Камеру как раз переводят — ждём, пока она остановится, но не дольше 0,6 с: вдруг это просто сильно дрожит рука.
     if (L.motion > MOVING) {
       L.movingSince ||= Date.now();
@@ -101,7 +106,8 @@ async function loop() {
     }
     L.movingSince = 0;
     const r = aimInVideo();
-    if (r.w < 40 || r.h < 20) return;
+    if (r.w < 40 || r.h < 20) { wait = 100; return; }
+    if (L.ocr) { wait = await ocrFrame(r, seq); return; }
     const bmp = await createImageBitmap(vid, r.x, r.y, r.w, r.h);
     const long = Math.min(1600, 2 * Math.max(r.w, r.h));
     let img, datas;
@@ -132,20 +138,46 @@ async function loop() {
   }
 }
 
-// ---------- чтение кадров через ИИ (наш сервер → Gemini или Groq) ----------
-// Снимок рамки уходит на сервер, ИИ отвечает, какое это тело и какие числа задачи. Сканер снимает сам, когда рамку
-// задержали на новой строке: камера стоит 0,5 с и картинка в рамке заметно отличается от уже отправленной.
-// Запрос всегда один, не чаще раза в 1,5 с. Кнопка «Распознать» — чтобы прочитать ту же строку ещё раз.
-// Сервер недоступен — сканер переходит на Tesseract в телефоне и читает сам, как без ИИ.
-const STILL = 2.5, NEW_VIEW = 8;
-function aiWatch() {
-  const now = Date.now();
-  if (L.motion < STILL) L.stillSince ||= now; else L.stillSince = 0;
-  if (!L.aiAuto || L.aiBusy || L.xr || !L.stillSince || now - L.stillSince < 500 || now - L.aiAt < 1500) return;
-  let d = 1e9;
-  if (L.sent) { d = 0; for (let i = 0; i < 1024; i++) d += Math.abs(L.thumb[i] - L.sent[i]); d /= 1024; }
-  if (d > NEW_VIEW) aiSnap();
+// Кадр читает ocr.js. Пока сам ничего не узнал, а рамка стоит на месте, складываем последние кадры в один: зерно слабой
+// камеры при этом пропадает. Не помогло четыре раза подряд — спрашиваем ИИ, один раз на строку.
+async function ocrFrame(r, seq) {
+  const cv = document.createElement('canvas');
+  cv.width = r.w; cv.height = r.h;
+  cv.getContext('2d', { willReadFrequently: true }).drawImage(vid, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+  if (L.thumb && L.view && diff(L.thumb, L.view) > NEW_VIEW) Object.assign(L, { shots: [], fails: 0, view: null });
+  L.view ||= L.thumb && L.thumb.slice();
+  if (L.shots[0] && (L.shots[0].width !== r.w || L.shots[0].height !== r.h)) L.shots = [];
+  L.shots.push(cv);
+  if (L.shots.length > 6) L.shots.shift();
+  const many = L.fails > 0 && L.shots.length >= 3;
+  const res = await window.OCR.readStrip(many ? window.OCR.stack(L.shots) : cv);
+  if (!L.on || seq !== L.seq) return 0;
+  const at = rows([res.data], { height: res.h }), hits = window.OCR.wordHits(res.data);
+  for (const f of res.forms) {
+    const fam = TB.fam(f.hit.key), same = hits.find(h => TB.fam(h.key) === fam);
+    // «V = πr²h» рядом со словом «цилиндр» — одна находка; числа и точное название берём у слов
+    if (same) f.hit.ev.forEach(e => same.ev.add(e)); else hits.push(f.hit);
+    (at[fam] ||= []).push(f.y);
+  }
+  const h = pick(hits, at), form = h && res.forms.find(f => f.hit.key === h.key);
+  // Ближе всего к центру плоская формула (S = πr²) — тело с соседней строки не подставляем.
+  const mid = v => Math.abs(v - 0.5), flat = res.flat.slice().sort((a, b) => mid(a.y) - mid(b.y))[0];
+  const near = h ? Math.min(...(at[TB.fam(h.key)] || [0.5]).map(mid)) : 1, plane = flat && mid(flat.y) < near && !h?.p;
+  const found = plane ? null : h;
+  drawMarks(res.data.words, found, { width: res.w, height: res.h }, r.ar, -res.off);
+  if (found) { L.fails = 0; decide(found, form ? form.strong : res.conf > 0.85); return 60; }
+  if (plane) { L.fails = 0; if (!L.shown) say(`«${flat.name}» — формула плоской фигуры, объёмного тела у неё нет. Наведите рамку на другую строку.`); return 200; }
+  if (res.seen) L.fails++;
+  if (!L.shown) say(HINT); else if (Date.now() - L.seenAt > 4000) say('Наведите рамку на другую формулу или задачу — фигура сменится.');
+  if (L.fails >= 4 && L.ai && L.aiAuto && !L.aiBusy && L.motion < 2.5 && Date.now() - L.aiAt > 1500 && (!L.sent || diff(L.thumb, L.sent) > NEW_VIEW)) aiSnap();
+  return L.fails > 6 ? 500 : 60;      // долго не узнаёт — не греем телефон зря
 }
+const NEW_VIEW = 8;
+function diff(a, b) { let d = 0; for (let i = 0; i < 1024; i++) d += Math.abs(a[i] - b[i]); return d / 1024; }
+
+// ---------- чтение кадров через ИИ (наш сервер → Gemini или Groq) ----------
+// Запасной способ: снимок рамки уходит на сервер, только когда телефон сам не разобрал строку или нажали «Спросить ИИ».
+// Запрос всегда один, не чаще раза в 1,5 с. Сервер недоступен — сканер просто читает сам.
 
 async function aiSnap() {
   if (!L.on || !L.ai || L.aiBusy || L.xr || !L.stream || vid.readyState < 2 || !vid.videoWidth) return;
@@ -190,9 +222,8 @@ async function aiSnap() {
     console.error(e);
     const w = window.AI.why(e);
     if (w.msg) say(w.msg);
-    if (w.off) {                              // сервер недоступен — дальше читает Tesseract в телефоне
+    if (w.off) {                              // сервер недоступен — дальше читаем только сами
       L.ai = null; L.aiAuto = false; $('liveSnap').hidden = true;
-      loop();
     } else if (w.pause) {                     // ИИ перегружен — сами не снимаем 20 с, кнопка работает
       L.aiAuto = false;
       setTimeout(() => { if (L.on && L.ai) L.aiAuto = true; }, 20000);
@@ -238,32 +269,38 @@ function handle(datas, img, ar) {
   }
   const h = pick(both, rows(datas, img));
   drawMarks(datas[0].words, h, img, ar);
+  const agree = !!h && datas.length > 1 && datas.every(d => { const one = pick(TB.analyze([passOf(d)]), rows([d], img)); return one && idOf(one) === idOf(h); });
   if (!h) {
     if (!L.shown) say(HINT);
     else if (Date.now() - L.seenAt > 4000) say('Наведите рамку на другую формулу или задачу — фигура сменится.');
     return;
   }
+  decide(h, agree);
+}
+
+// Показать ли найденное. agree — прочитано надёжно, второго кадра ждать не нужно.
+function decide(h, agree) {
   L.seenAt = Date.now();
   const id = idOf(h);
   // Та же задача, но в этом кадре без чисел — это хуже прочитанный кадр, а не новая фигура.
-  const same = L.shown && h.key === L.shown.key && (h.task || '') === (L.shown.task || '') && L.shown.p && !h.p;
+  const still = L.ocr && L.view && L.shownView === L.view;      // рамка всё ещё на той же строке
+  const same = L.shown && L.shown.p && !h.p && (still ? TB.fam(h.key) === TB.fam(L.shown.key) : h.key === L.shown.key && (h.task || '') === (L.shown.task || ''));
   if (id === L.shownId || same) { L.cand = ''; L.candN = 0; return; }
   // Та же фигура с теми же числами, только теперь прочитан номер задачи, — меняем подпись, фигуру не перестраиваем.
   if (L.shown && h.key === L.shown.key && JSON.stringify(h.p) === JSON.stringify(L.shown.p)) {
     if (h.task && h.task !== L.shown.task) { Object.assign(L, { shown: h, shownId: id }); label(h); }
     return;
   }
-  // Первую фигуру показываем сразу. Сменить её можно, если новое прочитано дважды: два кадра подряд
+  // Фигуру показываем (Tesseract — первую сразу), если строка прочитана надёжно. Сменить её можно, если новое прочитано дважды: два кадра подряд
   // или обе подготовки одного кадра, каждая сама по себе, — одна ошибка распознавания не дёргает картинку.
   // Если у той же фигуры появились числа — сразу.
   const better = L.shown && h.key === L.shown.key && h.p && !L.shown.p;
   if (L.cand === id) L.candN++; else { L.cand = id; L.candN = 1; }
-  const agree = datas.length > 1 && datas.every(d => { const one = pick(TB.analyze([passOf(d)]), rows([d], img)); return one && idOf(one) === id; });
-  if (!L.shown || better || L.candN >= 2 || agree) show(h, id);
+  if ((!L.shown && !L.ocr) || better || L.candN >= (still ? 4 : 2) || (agree && !still)) { L.shownView = L.view; show(h, id); }
 }
 
 // Подсветка прочитанного: все слова в рамке тонко, слова находки — жёлтым.
-function drawMarks(words, h, img, ar) {
+function drawMarks(words, h, img, ar, dy = 0) {
   const dpr = devicePixelRatio || 1, W = marks.clientWidth, H = marks.clientHeight;
   if (marks.width !== Math.round(W * dpr) || marks.height !== Math.round(H * dpr)) { marks.width = Math.round(W * dpr); marks.height = Math.round(H * dpr); }
   const g = marks.getContext('2d');
@@ -276,7 +313,7 @@ function drawMarks(words, h, img, ar) {
     const t = norm(w.text);
     if (!t || w.confidence < 50) continue;
     const hot = !!h && (keys.some(k => k.startsWith(t.slice(0, 5)) && t.length >= 3) || (!!h.p && /\d/.test(t)) || (hasFormula(h) && t.includes('=')));
-    const x = ar.left + w.bbox.x0 * sx, y = ar.top + w.bbox.y0 * sy, bw = (w.bbox.x1 - w.bbox.x0) * sx, bh = (w.bbox.y1 - w.bbox.y0) * sy;
+    const x = ar.left + w.bbox.x0 * sx, y = ar.top + (w.bbox.y0 + dy) * sy, bw = (w.bbox.x1 - w.bbox.x0) * sx, bh = (w.bbox.y1 - w.bbox.y0) * sy;
     g.beginPath();
     g.roundRect(x - 2, y - 2, bw + 4, bh + 4, 4);
     if (hot) { g.fillStyle = 'rgba(255,207,51,.28)'; g.fill(); g.lineWidth = 2; g.strokeStyle = '#ffcf33'; }
@@ -399,8 +436,8 @@ async function open() {
   if (L.on) return;
   if (!navigator.mediaDevices?.getUserMedia) { TB.open(); return; }
   Object.assign(L, { on: true, shown: null, shownId: '', cand: '', candN: 0, prev: null, pair: false, pairTried: false, movingSince: 0,
-    ai: null, aiAuto: false, aiBusy: false, sent: null, stillSince: 0 });
-  const ai = window.AI ? window.AI.get() : Promise.resolve(null);   // есть сервер ИИ — читает он, нет — Tesseract
+    ai: null, aiAuto: false, aiBusy: false, sent: null, ocr: false, ready: false, shots: [], fails: 0, view: null, shownView: null });
+  const ai = window.AI ? window.AI.get() : Promise.resolve(null);   // запасной способ, когда сами не разобрали
   $('live').hidden = false;
   $('liveCard').hidden = true;
   mv.removeAttribute('src');
@@ -409,10 +446,10 @@ async function open() {
   say('Включаю камеру…');
   TB.onProgress = m => { if (L.on && !L.ready && /load|initiali/.test(m.status)) say('Загружаю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.'); };
   if (!await camera()) return;
-  L.ai = await ai;
+  L.ai = await ai.catch(() => null);
   if (!L.on) return;
-  if (L.ai) { L.aiAuto = true; $('liveSnap').hidden = false; say(AI_HINT); }
-  else loop();
+  if (L.ai) { L.aiAuto = true; $('liveSnap').hidden = false; }
+  loop();
 }
 
 function close() {
@@ -421,6 +458,7 @@ function close() {
   L.seq++;
   clearTimeout(L.timer);
   L.aiCtl?.abort();
+  L.shots = [];
   stopCamera();
   L.pair = false;
   // Остановленный посреди чтения распознаватель своё задание так и не завершит, поэтому, если кадр ещё читается,

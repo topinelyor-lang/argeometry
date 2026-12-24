@@ -128,9 +128,9 @@ function why(e) {
     case 'cancelled': return { msg: '' };
     case 'network': case 'timeout': case 'forbidden': case 'no_provider': case 'config': case 'bad_request': case 'http_404':
       return { msg: navigator.onLine ? 'Сервер ИИ не отвечает — дальше сканер читает сам.' : 'Нет интернета — дальше сканер читает сам.', off: true };
-    case 'busy': case 'rate': return { msg: 'ИИ сейчас перегружен. Подождите немного или нажмите «Распознать».', pause: true };
+    case 'busy': case 'rate': return { msg: 'ИИ сейчас перегружен. Подождите немного или нажмите «Спросить ИИ».', pause: true };
     case 'invalid_json': return { msg: 'ИИ ответил непонятно. Наведите рамку ещё раз.' };
-    default: return { msg: 'ИИ сейчас не ответил. Наведите рамку ещё раз или нажмите «Распознать».' };
+    default: return { msg: 'ИИ сейчас не ответил. Наведите рамку ещё раз или нажмите «Спросить ИИ».' };
   }
 }
 

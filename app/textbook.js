@@ -1,4 +1,5 @@
-// Сканер учебника: фото страницы → Tesseract прямо в браузере (без сервера) → какие тела и формулы на странице.
+// Сканер учебника: фото страницы → распознаватель прямо в телефоне (ocr.js) → какие тела и формулы на странице.
+// Ничего не нашёл — спрашиваем ИИ на нашем сервере, а если и его нет — читаем Tesseract'ом.
 // Формулы распознаются с искажениями (x² → «x?», π → «п»), поэтому мы не читаем их буквально, а узнаём:
 // ищем названия тел и известные формулы по шаблонам, а в условиях задач — числа рядом со словами «радиус», «высота»…
 {
@@ -363,6 +364,7 @@ async function scan(blob) {
   $('bookText').hidden = true;
   setBar(0.02);
   const texts = [];
+  if (window.OCR && await scanOCR(blob, alive)) return;
   if (await window.AI?.get() && await scanAI(blob, alive)) return;   // сервер ИИ недоступен — читаем сами, Tesseract'ом
   try {
     say('Готовлю распознаватель… В первый раз он скачивает около 7 МБ, потом работает и без интернета.');
@@ -389,6 +391,25 @@ async function scan(blob) {
     console.error(e);
     say(navigator.onLine ? 'Не получилось распознать страницу. Попробуйте ещё раз.' : 'Для первого запуска нужен интернет: распознаватель ещё не скачан.');
   }
+}
+
+// Страницу читает модель в телефоне, строка за строкой. false — не загрузилась или ничего не нашла.
+async function scanOCR(blob, alive) {
+  try {
+    say(window.OCR.ready ? 'Читаю страницу…' : 'Готовлю распознаватель… В первый раз он скачивает около 10 МБ, потом берётся из памяти телефона.');
+    await window.OCR.load();
+    if (!alive()) return true;
+    say('Читаю страницу…');
+    const bmp = await bitmap(blob), res = await window.OCR.readPage(bmp, v => alive() && setBar(v), alive);
+    bmp.close?.();
+    if (!alive()) return true;
+    if (!res.hits.length) { setBar(0.02); return false; }
+    showHits(res.hits, true);
+    $('bookText').hidden = false;
+    $('bookText').querySelector('pre').textContent = res.text;
+    setBar(1);
+    return true;
+  } catch (e) { console.error(e); return !alive(); }
 }
 
 // Страницу читает ИИ на нашем сервере: одно фото — один запрос, ответ — список тел и задач в том же виде, что у Tesseract.
@@ -448,7 +469,7 @@ function go(target, name, p) {
 function open() {
   const d = $('book');
   if (!d.open) d.showModal();
-  getWorker().catch(() => {});   // начинаем скачивать распознаватель, пока ученик целится камерой
+  (window.OCR ? window.OCR.load() : getWorker()).catch(() => getWorker().catch(() => {}));   // начинаем скачивать распознаватель, пока ученик целится камерой
 }
 
 $('bookCam').addEventListener('click', () => $('bookCamIn').click());
