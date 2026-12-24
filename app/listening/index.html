@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Listening: IELTS и CEFR</title>
+<meta name="description" content="Бесплатная тренировка аудирования в формате IELTS и узбекского сертификата CEFR: тесты с проверкой, записи VOA с текстом и упражнениями, аудиокниги.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;700&family=Golos+Text:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="listening.css?v=1">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="#"><span class="mark" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M5 20v-4a11 11 0 0 1 22 0v4M5 19h4v8H7a2 2 0 0 1-2-2zM27 19h-4v8h2a2 2 0 0 0 2-2z"/></svg></span><span>Listening</span></a>
+  <nav class="tabs" id="tabs" aria-label="Разделы">
+    <a href="#ielts">IELTS</a><a href="#cefr">CEFR</a><a href="#voa">Записи с текстом</a><a href="#books">Аудиокниги</a>
+  </nav>
+  <a class="back" href="../">Геометрия</a>
+</header>
+<main id="main" tabindex="-1"><p class="muted">Загружаю…</p></main>
+<div class="player" id="player" hidden>
+  <div class="bar" id="seek" role="slider" tabindex="0" aria-label="Место в записи" aria-valuemin="0" aria-valuemax="100"><i id="fill"></i></div>
+  <div class="ctl">
+    <button type="button" class="big" id="pp" aria-label="Слушать">▶</button>
+    <button type="button" id="b10" aria-label="Назад на 10 секунд">−10</button>
+    <button type="button" id="f10" aria-label="Вперёд на 10 секунд">+10</button>
+    <div class="now"><b id="pt"></b><span id="ps" role="status"></span></div>
+    <button type="button" id="sp" aria-label="Скорость">1×</button>
+  </div>
+</div>
+<audio id="au" preload="metadata"></audio>
+<footer class="foot">
+  <p>Тесты составлены для этого сайта и озвучены синтезом речи. Они повторяют формат экзаменов, но не связаны с IELTS Partners и Агентством по оценке знаний и квалификаций Узбекистана. Оценка уровня примерная.</p>
+  <p>Записи с текстом: <a href="https://learningenglish.voanews.com" target="_blank" rel="noopener">learningenglish.voanews.com</a> (Voice of America), общественное достояние. Аудиокниги: <a href="https://librivox.org" target="_blank" rel="noopener">LibriVox</a>, общественное достояние.</p>
+</footer>
+<script src="listening.js?v=1"></script>
+</body>
+</html>

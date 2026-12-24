@@ -271,3 +271,4 @@ model-viewer[ar-status=session-started] .arsteps:not([hidden]),model-viewer[ar-s
 .top-scan{min-height:48px;padding:8px 20px;border:0;border-radius:999px;background:var(--sun);color:#12152b;font-weight:700}
 .lab-on .viewer{height:clamp(280px,42vh,520px)}
 @media(max-width:699px){.lab-on .head h1{font-size:26px}.lab-on .head p{font-size:15px;margin-top:4px}.lab-on .tag{display:none}}
+.top-link{color:#fff;font-weight:600;min-height:44px;display:inline-flex;align-items:center;text-underline-offset:4px}
